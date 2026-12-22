@@ -6,6 +6,8 @@ import {activeStage,nextCelebration,dismissCelebration} from './stages.mjs';
 import {eventsOn,isSchoolDay,earlyDismissal} from './calendar.mjs';
 import {fetchForecast,applyForecast,weatherAdvice} from './weather.mjs';
 import {mondayOf,matchWins} from './matches.mjs';
+import {chapterWeeks,chapterDrawing} from './chronicles.mjs';
+import {renderManga} from './manga.mjs';
 import {shiftDate} from './progression.mjs';
 import {applySetup} from './setup.mjs';
 import {initializeProfile,verifyPin} from './parent.mjs';
@@ -20,7 +22,7 @@ const root=document.querySelector('#screen'),nav=document.querySelector('#tabs')
 let s;
 try{s=load()}catch(error){root.textContent='Saved progress could not be read. Your data has not been overwritten.';throw error}
 let date=dateKey(),tab='Today',timerMinutes=15,open=new Set(),groupsOpen=new Set(),lastPeriod='',weatherRequest='',weatherMessage='',statusTimeout;
-let avatar,theme;
+let avatar,theme,selectedChapter='';
 function syncHero(){avatar=normalizeHero(s.hero??DEFAULT_HERO,HAIR,matchWins(s));theme=THEMES.includes(s.theme)?s.theme:THEMES[0]}
 function commit(next){if(next!==s){save(next);s=next;syncHero()}return s}
 function showStatus(message){clearTimeout(statusTimeout);status.textContent=message;status.hidden=false;statusTimeout=setTimeout(()=>{status.hidden=true},5000)}
@@ -69,10 +71,13 @@ function builder(){return '<div><h1>My hero</h1><p>Your look, your choice.</p></
  (avatar.outfit==='soccer'?builderGroup('Soccer kit',choice('Kit color','kit',Object.keys(KIT_COLORS))+choice('Jersey pattern','pattern',PATTERNS,'pattern')+'<label class="field">Jersey number<input type="number" min="0" max="99" step="1" data-avatar="number" value="'+avatar.number+'"></label>')+(avatar.hair==='Surge'?builderGroup('Surge',toggleGear('aura','Lime aura','aura')):''):builderGroup('Wizard accessories',choice('Scarf','scarf',['none',...Object.keys(SCARVES)])+choice('Robe','robe',['none',...Object.keys(ROBES)])+toggleGear('hat','Pointed hat')+toggleGear('sparkles','Sparkles','sparkles')+toggleGear('magpie','Magpie friend','magpie')))+
  '</section><section class="panel"><h2>Draw your own hero</h2><p>Draw on the pad or use your saved drawing.</p><div class="control-row">'+arrow('Open drawing pad','data-draw="open"')+(validAvatarDrawing(s.drawing)?arrow(s.useDrawing?'Use built hero':'Use my drawing','data-draw="switch"'):'')+'</div></section></div></div>'}
 function match(){
- const monday=mondayOf(date),last=s.matches?.[shiftDate(monday,-7)],older=s.matches?.[shiftDate(monday,-14)];
+ const monday=mondayOf(date),last=s.matches?.[shiftDate(monday,-7)];
  const wins=Array.from({length:7},(_,i)=>shiftDate(monday,i)).filter(d=>d<=date&&s.days[d]?.drills&&progress(s,d).won).length;
- const quotes=last?[last.wins?'I followed my plan on '+last.wins+' days.':'Last week I had another chance to practise.',last.rest.length?'I had '+last.rest.length+' rest days.':'I kept working at my routines.',last.won?'Four training days or more. I won the week!':'I can try a different strategy next week.', 'One small step at a time.']:['I am starting my training.','I can choose a pace that works.','Rest is part of training.','My first manga page arrives after this week.'];
- return '<div><h1>Weekly match</h1><p>You’re only competing with last week’s you.</p></div><div class="two-column match-layout"><div class="cards"><section class="panel"><h2>Your week</h2><div class="match-score"><div><div class="score">'+wins+'</div><span>THIS WEEK</span></div><span>VS</span><div><div class="score">'+(last?.wins??'—')+'</div><span>LAST WEEK</span></div></div><p class="'+(wins>=4?'complete':'muted')+'">'+(wins>=4?'Week won. You stuck with your plan on four days!':'Four won days wins the week.')+'</p><p class="muted">Up to two automatic rest days. No lost streak.</p></section>'+(activeStage(s,date)>=3?'<section class="panel"><h2>Team talk</h2><p>Choose next week’s focus drill. It earns double XP while you practise.</p><form id="focus-form">'+field('Next week’s focus',selectInput('drill',[['','Choose a drill'],...s.routines.filter(r=>!s.mastered[r.id]).map(r=>[r.id,r.label])],s.focusByWeek?.[shiftDate(monday,7)]??''))+'<button type="submit">Save focus</button></form></section>':'')+'</div><section class="panel"><h2>Your manga page</h2><div class="manga">'+quotes.map((q,i)=>'<figure><div class="speech">'+esc(q)+'</div>'+imageHero('manga-'+i,{outfit:'soccer',gear:false,hat:false,sparkles:false,magpie:false,background:false})+'</figure>').join('')+'</div>'+(last&&older?'<p class="muted">Last week: '+last.wins+' days. The week before: '+older.wins+' days.</p>':'')+'</section></div>';
+ const weeks=chapterWeeks(s,date);
+ if(!weeks.includes(selectedChapter))selectedChapter=weeks[0]??'';
+ const chapter=s.chapters?.[selectedChapter];
+ const manga=chapter?'<label class="field chronicle-select">Chapter'+selectInput('chapter',weeks.map(d=>[d,'Week of '+d]),selectedChapter).replace('<select ','<select id="chapter-week" ')+'</label><div class="chronicle-art">'+renderManga(chapter,{wins:matchWins(s),drawing:chapterDrawing(s,chapter)})+'</div>':'<div class="chronicle-empty"><h3>Your story starts here</h3><p>Your first illustrated chapter arrives after this week. Keep building your routine, at your own pace.</p></div>';
+ return '<div><h1>Weekly match</h1><p>You’re only competing with last week’s you.</p></div><div class="two-column match-layout"><div class="cards"><section class="panel"><h2>Your week</h2><div class="match-score"><div><div class="score">'+wins+'</div><span>THIS WEEK</span></div><span>VS</span><div><div class="score">'+(last?.wins??'—')+'</div><span>LAST WEEK</span></div></div><p class="'+(wins>=4?'complete':'muted')+'">'+(wins>=4?'Week won. You stuck with your plan on four days!':'Four won days wins the week.')+'</p><p class="muted">Up to two automatic rest days. No lost streak.</p></section>'+(activeStage(s,date)>=3?'<section class="panel"><h2>Team talk</h2><p>Choose next week’s focus drill. It earns double XP while you practise.</p><form id="focus-form">'+field('Next week’s focus',selectInput('drill',[['','Choose a drill'],...s.routines.filter(r=>!s.mastered[r.id]).map(r=>[r.id,r.label])],s.focusByWeek?.[shiftDate(monday,7)]??''))+'<button type="submit">Save focus</button></form></section>':'')+'</div><section class="panel chronicle-panel"><h2>Your manga page</h2>'+manga+'</section></div>';
 }
 function captureDisclosures(){for(const d of root.querySelectorAll('details[data-group],details[data-builder-group]')){const set=d.dataset.builderGroup?groupsOpen:open,key=d.dataset.builderGroup??d.dataset.group;d.open?set.add(key):set.delete(key)}}
 function render(){
@@ -134,6 +139,7 @@ root.addEventListener('change',e=>{
  try{
   if(el.dataset.drill)commit(toggle(s,date,el.dataset.drill));
   else if(el.dataset.step)commit(setTaskStep(s,date,el.dataset.task,el.dataset.step,el.checked));
+  else if(el.id==='chapter-week'){if(chapterWeeks(s,date).includes(el.value))selectedChapter=el.value;}
   else if(el.dataset.avatar){const key=el.dataset.avatar;updateAvatar({[key]:el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value})}
   else return;
   render();if(el.id)document.getElementById(el.id)?.focus({preventScroll:true});

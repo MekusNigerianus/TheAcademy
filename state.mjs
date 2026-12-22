@@ -4,6 +4,7 @@ import {reconcileMatches,mondayOf} from './matches.mjs';
 import {reconcileStages} from './stages.mjs';
 import {isSchoolDay} from './calendar.mjs';
 import {reconcileSeason} from './season.mjs';
+import {reconcileChapters} from './chronicles.mjs';
 import {JACKET} from './weather.mjs';
 export const KEY='academy.v1';
 export const defaults=[
@@ -57,6 +58,6 @@ export function advanceDay(s,today){
       }
     }
   }
-  return reconcileSeason(reconcileStages(reconcileMatches(beginDay(awardMastery(next,today),today),today),today),today);
+  return reconcileChapters(reconcileSeason(reconcileStages(reconcileMatches(beginDay(awardMastery(next,today),today),today),today),today),today);
 }
 

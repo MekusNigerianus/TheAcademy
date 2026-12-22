@@ -4,7 +4,7 @@ A deliberately non-addictive soccer and manga inspired habit-building app for ch
 
 ## Current status
 
-Integrated review candidate, not a release. The approved four-tab child layout, SVG renderer and five local painted environments are connected to persistent routines, homework, focus, progress, a drawing pad and parent settings. The isolated design review remains at /review/. Verify the current branch CI and obtain final release approval before merging into main. Live device and Apps Script delivery remain parent-side checks.
+Integrated review candidate, not a release. The approved four-tab child layout, SVG renderer and five local painted environments are connected to persistent routines, homework, focus, progress, an illustrated weekly Chronicles archive, a drawing pad and parent settings. The isolated design review remains at /review/. Verify the current branch CI and obtain final release approval before merging into main. Live device and Apps Script delivery remain parent-side checks.
 
 ## Run locally
 
@@ -20,6 +20,10 @@ python tests/browser_smoke.py
 ```
 
 The browser test produces screenshots in `test-results/`; it tests both iPad viewports and a disposable HTTPS server for the offline shell. The GitHub Actions workflow runs the regression suite and browser smoke tests. The browser suite includes the integrated app, mocked weather and summary requests, first-run setup, PIN gate, staged tools, drawing and persistence, artwork review, both iPad viewports and HTTPS offline behavior.
+
+## Academy Chronicles
+
+A completed week produces one deterministic four-panel chapter from the recorded drill snapshots. Chapters preserve the chosen hero, wardrobe, environment and real progress; an archive selector opens earlier chapters. Reading adds no XP or rewards. The football finale uses the soccer kit; wizard scenes retain the chosen uniform. Drawings can appear as a separate personal sketch in a chapter, with a bounded deduplicated local archive to avoid excessive storage. Existing pre-upgrade matches are reconstructed from their surviving history and the hero available at migration; earlier character looks cannot be recovered.
 
 ## Privacy
 

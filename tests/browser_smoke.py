@@ -89,6 +89,9 @@ def check_page(browser, width, height):
     expect(page.locator("#drill-weather-jacket")).to_be_visible()
     expect(page.get_by_text("ready for training",exact=False)).to_be_visible()
     expect(page.locator("details[data-group]").nth(0)).to_have_attribute("open","")
+    page.locator('[data-tab="Match"]').click()
+    expect(page.get_by_text("Your story starts here")).to_be_visible()
+    expect(page.locator(".chronicle-art")).to_have_count(0)
     page.locator('[data-tab="Homework"]').click()
     expect(page.get_by_text("Unlocks on day 7.",exact=False)).to_be_visible()
     page.locator('[data-tab="Today"]').click()
@@ -190,6 +193,22 @@ def check_page(browser, width, height):
         page.wait_for_function("() => {const img=document.querySelector('.hero-banner img');return img.complete && img.naturalWidth===1440}")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.locator('[data-tab="Hero"]').click()
+    page.locator('[data-tab="Match"]').click()
+    # Actual closed history is archived even if later hero/theme edits occur.
+    chapter_dates = page.locator("#chapter-week option").evaluate_all("opts => opts.map(o => o.value)")
+    assert len(chapter_dates)>=4,chapter_dates
+    page.locator("#chapter-week").select_option("2026-12-21")
+    expect(page.locator(".chronicle-art > svg")).to_be_visible()
+    expect(page.locator(".chronicle-art > svg > desc")).to_contain_text("1 day won")
+    before = page.evaluate("JSON.parse(localStorage.getItem('academy.v1')).chapters['2026-12-21']")
+    assert before["theme"]=="Academy"
+    assert page.locator(".chronicle-art svg[viewBox='-24 0 238 692']").count()==1
+    page.wait_for_function("""() => [...document.querySelectorAll('.chronicle-art image')].some(i => i.getAttribute('href').endsWith('academy.webp'))""")
+    page.locator(".chronicle-art").screenshot(path=str(OUT/f"manga-{width}x{height}.png"))
+    page.reload()
+    page.locator('[data-tab="Match"]').click()
+    page.locator("#chapter-week").select_option("2026-12-21")
+    assert page.evaluate("JSON.parse(localStorage.getItem('academy.v1')).chapters['2026-12-21']") == before
     for tab in ["Today","Homework","Hero","Match"]:
         page.locator(f'[data-tab="{tab}"]').click()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),tab
@@ -284,6 +303,65 @@ def check_page(browser, width, height):
     page.close()
     print(f"PASS: {width}x{height} routine completion, reload, holiday, SVG review, all five environments, local fonts, four-tab preview, timer and builder, no page errors")
 
+
+def check_manga_story(browser, width, height):
+    page = browser.new_page(viewport={"width":width,"height":height}, timezone_id="UTC",has_touch=True,device_scale_factor=1)
+    errors=[]
+    page.on("pageerror",lambda exc:errors.append(str(exc)))
+    page.clock.install(time=START)
+    page.clock.pause_at(START+timedelta(seconds=1))
+    page.goto(BASE+"/")
+    setup_profile(page)
+    # Fictional history injected as a test fixture only; the production code
+    # must calculate the finalized result, chapter, and cosmetic history.
+    page.evaluate("""() => {
+      const s=JSON.parse(localStorage.getItem('academy.v1'));
+      s.started='2026-12-07';
+      s.routines=[
+        {id:'homework',label:'Complete homework',group:'After school',stat:'VIS',schoolOnly:true},
+        {id:'ready',label:'Prepare for tomorrow',group:'Evening',stat:'DEF'}
+      ];
+      s.days={};
+      for(let i=0;i<14;i++){
+        const d=new Date(Date.UTC(2026,11,7+i,12)),key=d.toISOString().slice(0,10);
+        const school=d.getUTCDay()>0&&d.getUTCDay()<6;
+        const drills=s.routines.filter(r=>!r.schoolOnly||school);
+        const winning=i<7?[0,2,4].includes(i):[7,8,10,11].includes(i);
+        s.days[key]={drills,done:winning?Object.fromEntries(drills.map(r=>[r.id,true])):{},awarded:{}};
+      }
+      s.focusByWeek={'2026-12-14':'homework','2026-12-21':'ready'};
+      s.hero={style:'soft',hair:'Twists',skin:'Deep',hairColor:'Midnight',number:7,
+        outfit:'wizard',hat:true,glasses:'Round',scarf:'Tide',robe:'Dusk'};
+      s.theme='Dojo Village';delete s.matches;delete s.chapters;
+      localStorage.setItem('academy.v1',JSON.stringify(s));
+    }""")
+    page.reload()
+    # Day 14 may queue the two introductory celebrations; dismiss in order.
+    for title in ["Homework Helper","Focus Timer and Team Talk"]:
+        expect(page.locator("#modal h2")).to_have_text(title)
+        page.locator("#modal [data-continue]").click()
+    page.locator('[data-tab="Match"]').click()
+    expect(page.locator("#chapter-week")).to_have_value("2026-12-14")
+    art=page.locator(".chronicle-art > svg")
+    expect(art.locator(":scope > desc")).to_contain_text("Complete homework: 4 of 5 completed")
+    expect(art.locator(":scope > desc")).to_contain_text("4 days won, versus 3 last week")
+    expect(art.locator('svg[aria-label*="wizard outfit"]').first).to_be_visible()
+    expect(art.locator('svg[aria-label*="soccer outfit"]')).to_have_count(1)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.wait_for_function("""async () => {
+      const img=document.querySelector('.chronicle-art image');
+      if(!img||!img.getAttribute('href').endsWith('dojo-village.webp'))return false;
+      const bitmap=new Image();bitmap.src=img.getAttribute('href');await bitmap.decode();
+      return bitmap.naturalWidth===1440;
+    }""")
+    page.locator(".chronicle-art").screenshot(path=str(OUT/f"chronicles-strong-{width}x{height}.png"))
+    page.locator("#chapter-week").select_option("2026-12-07")
+    expect(art.locator(":scope > desc")).to_contain_text("3 days won")
+    page.locator(".chronicle-art").screenshot(path=str(OUT/f"chronicles-challenging-{width}x{height}.png"))
+    assert not errors,errors
+    print(f"PASS: {width}x{height} actual closed-week manga, recovery and drill counts, wardrobe, local paintings and archive")
+    page.close()
+
 def check_offline(browser):
     # This HTTPS server uses a disposable self-signed test-only certificate.
     # The browser launch flag is limited to this test environment.
@@ -319,8 +397,20 @@ def check_offline(browser):
               return true;
             }"""), "local fonts or environment paintings were not cached"
             page.screenshot(path=str(OUT/"today-offline.png"), full_page=True)
+            page.clock.fast_forward(7*24*60*60*1000)
+            page.reload()
+            expect(page.locator("#modal h2")).to_have_text("Homework Helper")
+            page.locator("#modal [data-continue]").click()
+            page.locator('[data-tab="Match"]').click()
+            expect(page.locator(".chronicle-art > svg")).to_be_visible()
+            assert page.evaluate("""async () => {
+              const img=document.querySelector('.chronicle-art image');
+              const response=await fetch(img.getAttribute('href'));
+              return response.ok && (await response.blob()).size>0;
+            }""")
+            page.locator(".chronicle-art").screenshot(path=str(OUT/"manga-offline.png"))
             context.close()
-            print("PASS: HTTPS service worker installation, offline reload, local fonts, all five paintings and local routine completion")
+            print("PASS: HTTPS service worker installation, offline reload, local fonts, all five paintings, local routine completion and offline manga")
         finally:
             secure.shutdown()
 
@@ -329,7 +419,9 @@ try:
         browser = playwright.chromium.launch(args=["--ignore-certificate-errors"], **({"executable_path": os.environ["CHROMIUM_EXECUTABLE"]} if os.environ.get("CHROMIUM_EXECUTABLE") else {}))
         failures=[]
         for size in [(820,1180), (1180,820)]:
-            try: check_page(browser, *size)
+            try:
+                check_page(browser, *size)
+                check_manga_story(browser, *size)
             except Exception as exc:
                 failures.append(f"{size}: {exc}")
                 traceback.print_exc()
