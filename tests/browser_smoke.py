@@ -82,6 +82,9 @@ def check_page(browser, width, height):
         expect(page.locator(f'nav button[data-tab="{tab}"]')).to_have_attribute("aria-current","page")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{tab} preview overflow"
         assert not errors, errors
+        if tab == "Hero":
+            page.wait_for_function("""() => {const imgs=[...document.querySelectorAll('.theme-select img')];return imgs.length===5&&imgs.every(img=>img.complete&&img.naturalWidth===1440&&img.naturalHeight===810)}""")
+            page.locator(".theme-select img").evaluate_all("imgs => Promise.all(imgs.map(img => img.decode()))")
         page.screenshot(path=str(OUT/f"preview-{tab.lower()}-{width}x{height}.png"), full_page=False)
     # All five painted themes must actually load from the repository and keep
     # a separately rendered, unwarped SVG character in the Today banner.
@@ -135,6 +138,8 @@ def check_page(browser, width, height):
     expect(page.locator('.hero-card svg')).to_have_attribute('aria-label', 'classic hero, Mop, wizard outfit, hat, scarf')
     expect(page.locator('.hero-card svg text')).to_have_count(0)
     expect(page.locator('[data-avatar="magpie"]')).to_be_disabled()
+    page.evaluate("window.scrollTo(0,0)")
+    page.locator(".theme-select img").evaluate_all("imgs => Promise.all(imgs.map(img => img.decode()))")
     page.screenshot(path=str(OUT/f"preview-wizard-{width}x{height}.png"), full_page=False)
     assert page.evaluate("localStorage.getItem('academy.v1')") == stored, "design preview touched live data"
     assert not errors, errors
