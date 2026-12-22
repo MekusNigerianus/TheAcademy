@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {shiftDate,masteryWindow,closedWeek} from '../progression.mjs';
+const end='2026-12-21';
+const days=Object.fromEntries(Array.from({length:21},(_,i)=>[shiftDate(end,i-20),{drills:i<12?[{id:'wake'}]:[],done:{wake:i<11}}]));
+test('calendar rollover',()=>assert.equal(shiftDate('2026-12-31',1),'2027-01-01'));
+test('mastery threshold',()=>assert.equal(masteryWindow(days,end,'wake'),true));
+test('missing snapshot blocks mastery',()=>{const d={...days};delete d[end];assert.equal(masteryWindow(d,end,'wake'),false)});
+test('below threshold',()=>{const d=structuredClone(days);d[shiftDate(end,-10)].done.wake=false;assert.equal(masteryWindow(d,end,'wake'),false)});
+test('week stays open through Sunday',()=>assert.equal(closedWeek(days,'2026-12-07','2026-12-13'),null));
+test('closed week rest cap',()=>assert.deepEqual(closedWeek({},'2026-12-07','2026-12-14'),{wins:0,won:false,rest:['2026-12-07','2026-12-08']}));
+test('four wins',()=>{const d=Object.fromEntries(Array.from({length:4},(_,i)=>[shiftDate('2026-12-07',i),{drills:[{id:'wake'}],done:{wake:true}}]));assert.equal(closedWeek(d,'2026-12-07','2026-12-14').won,true)});
