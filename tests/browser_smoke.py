@@ -64,8 +64,13 @@ def check_page(browser, width, height):
     assert page.locator("svg").count() == 62
     assert not errors, errors
     page.screenshot(path=str(OUT/f"svg-review-{width}x{height}.png"), full_page=True)
+    page.goto(BASE+"/review/environments.html")
+    expect(page.locator("figure")).to_have_count(5)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "environment review overflow"
+    assert not errors, errors
+    page.screenshot(path=str(OUT/f"environment-review-{width}x{height}.png"), full_page=True)
     page.close()
-    print(f"PASS: {width}x{height} routine completion, reload, holiday, SVG review, no page errors")
+    print(f"PASS: {width}x{height} routine completion, reload, holiday, SVG review, all five environments, no page errors")
 
 def check_offline(browser):
     # This HTTPS server uses a disposable self-signed test-only certificate.
