@@ -73,8 +73,35 @@ def check_page(browser, width, height):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "environment review overflow"
     assert not errors, errors
     page.screenshot(path=str(OUT/f"environment-review-{width}x{height}.png"), full_page=True)
+    page.goto(BASE+"/review/app.html")
+    stored = page.evaluate("localStorage.getItem('academy.v1')")
+    for tab in ["Today","Homework","Hero","Match"]:
+        page.locator(f'nav button[data-tab="{tab}"]').click()
+        expect(page.locator(f'nav button[data-tab="{tab}"]')).to_have_attribute("aria-current","page")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{tab} preview overflow"
+        assert not errors, errors
+        page.screenshot(path=str(OUT/f"preview-{tab.lower()}-{width}x{height}.png"), full_page=True)
+    page.locator('nav button[data-tab="Homework"]').click()
+    for checkbox in page.locator('input[data-step]').all():
+        checkbox.check()
+    expect(page.get_by_text("Homework drill complete.")).to_be_visible()
+    page.locator('[data-minutes="10"]').click()
+    page.locator('[data-timer="start"]').click()
+    page.clock.fast_forward(10*60*1000)
+    expect(page.locator('#timer-label')).to_have_text("TIME!")
+    page.locator('[data-timer="extend"]').click()
+    expect(page.locator('#timer-label')).to_have_text("5:00")
+    page.locator('[data-timer="finish"]').click()
+    page.locator('nav button[data-tab="Hero"]').click()
+    page.locator('[data-style="sharp"]').click()
+    expect(page.locator("#hair")).to_have_value("Wild")
+    expect(page.get_by_role("option",name="Surge · Win 3 matches")).to_be_disabled()
+    page.locator('[data-outfit="wizard"]').click()
+    expect(page.locator('[data-outfit="wizard"]')).to_have_attribute("aria-pressed","true")
+    assert page.evaluate("localStorage.getItem('academy.v1')") == stored, "design preview touched live data"
+    assert not errors, errors
     page.close()
-    print(f"PASS: {width}x{height} routine completion, reload, holiday, SVG review, all five environments, local fonts, no page errors")
+    print(f"PASS: {width}x{height} routine completion, reload, holiday, SVG review, all five environments, local fonts, four-tab preview, timer and builder, no page errors")
 
 def check_offline(browser):
     # This HTTPS server uses a disposable self-signed test-only certificate.

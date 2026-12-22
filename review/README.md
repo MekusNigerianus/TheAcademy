@@ -7,3 +7,5 @@ Reproduce standalone SVG sheets using `node review/render-sheets.mjs /path/to/ou
 Current tests exercise the renderer's inventory and SVG references. Browser acceptance remains separate.
 
 Generate the outfit comparison with `node review/render-outfits.mjs /path/to/outfits.svg`.
+
+Screen layout review: open `/review/app.html`. This is a separate, interactive sample using fictional data held only in memory. It demonstrates the proposed Today, Homework, Hero and Match layout, not the complete released feature set. The artwork is still under refinement. The drawing pad and final plan/parent screens are not implemented in this preview. The Playwright workflow takes actual browser screenshots of each tab at both required iPad sizes and checks that the preview never changes real app localStorage.
