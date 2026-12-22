@@ -5,7 +5,7 @@ const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const has=(x,k)=>Object.hasOwn(x,k);
 const assert=(test,msg)=>{if(!test)throw Error(msg)};
 const nonempty=(x,max=160)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
-const safeId=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,48}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
+const safeId=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,48}$/.test(x)&&!['__proto__','constructor','prototype','weather-jacket'].includes(x);
 const time=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
 function unique(items,field){assert(new Set(items.map(i=>i[field])).size===items.length,'Duplicate IDs in setup.');return items}
 function safeUrl(value){
