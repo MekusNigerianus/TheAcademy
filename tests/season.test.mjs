@@ -25,9 +25,10 @@ test('120-day season: mastery, missed days, weekly wins and bounded ratings',()=
   assert.ok(w.won);assert.equal(w.wins,6);assert.ok(w.rest.length<=2);wins++;
  }
  assert.equal(wins,17);
- assert.equal(Object.keys(s.mastered).length,7);
+ assert.equal(Object.keys(s.mastered).length,8);
  const xp={...s.xp};
  const date=shiftDate(start,120);
  for(const r of applicable(s,date))s=toggle(s,date,r.id);
  assert.deepEqual(s.xp,xp);
 });
+

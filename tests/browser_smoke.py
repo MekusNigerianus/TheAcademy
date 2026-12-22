@@ -1,6 +1,6 @@
 """Actual browser smoke test for the current prototype.
 Run from repository root: python tests/browser_smoke.py
-Playwright Chromium must be installed. Full feature acceptance is still pending.
+Playwright Chromium must be installed. Physical iPad acceptance is separate.
 """
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -8,6 +8,9 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 import ssl
+import json
+import os
+import traceback
 import subprocess
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright, expect
@@ -20,44 +23,264 @@ Thread(target=server.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{server.server_port}"
 START = datetime(2026, 12, 21, 8, tzinfo=timezone.utc)
 
+def setup_profile(page, setup=None):
+    page.locator('input[name="name"]').fill("Sample Player")
+    page.locator('input[name="pin"]').fill("1234")
+    if setup is not None:
+        page.locator('input[name="setup"]').set_input_files({"name": "fixture.json", "mimeType": "application/json", "buffer": json.dumps(setup).encode()})
+    page.get_by_role("button", name="Start training").click()
+    expect(page.get_by_text("Ready to train?")).to_be_visible()
+
+def press_logo(page):
+    page.locator("#logo").scroll_into_view_if_needed()
+    box = page.locator("#logo").bounding_box()
+    page.mouse.move(box["x"]+box["width"]/2,box["y"]+box["height"]/2)
+    page.mouse.down()
+    page.clock.run_for(1850)
+    page.mouse.up()
+    expect(page.locator("#pin-form")).to_be_visible()
+
+def parent_access(page):
+    press_logo(page)
+    page.locator('#pin-form input[name="pin"]').fill("1234")
+    page.locator('#pin-form button[type="submit"]').click()
+    expect(page.get_by_text("Coach settings")).to_be_visible()
+
+def capture_chapter(page, filename):
+    # The fixed navigation stays visible in the app, while the art-only
+    # capture excludes its overlay. Confirm the ending is actually reachable.
+    page.evaluate("document.fonts.ready")
+    assert page.evaluate("""() => {
+      const art=document.querySelector('.chronicle-art');
+      const nav=document.querySelector('#tabs');
+      window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
+      return art.getBoundingClientRect().bottom <= nav.getBoundingClientRect().top;
+    }"""), "Final manga panel cannot scroll above the bottom navigation"
+    assert page.evaluate("""() => [...document.querySelectorAll('.chronicle-art text[data-fit-width]')]
+      .every(t => !t.hasAttribute('textLength') && t.getComputedTextLength() <= Number(t.dataset.fitWidth))"""), "Manga caption overflow or stretched glyphs"
+    page.locator(".chronicle-art").screenshot(path=str(OUT/filename),style="#tabs { visibility: hidden !important; }")
+
+def open_builder_group(page, name):
+    group=page.locator(f'details[data-builder-group="{name}"]')
+    if group.get_attribute("open") is None: group.locator("summary").click()
+
+
+def check_accessory_builder(page, width, height):
+    # Real production controls and shared SVG, not the isolated visual preview.
+    page.locator('[data-outfit="wizard"]').click()
+    open_builder_group(page,"Wizard accessories")
+    page.locator('[data-avatar="hat"]').check()
+    page.locator('#scarf').select_option('Tide')
+    page.locator('#robe').select_option('Forest')
+    open_builder_group(page,"Face and hair")
+    page.locator('#glasses').select_option('Square')
+    page.locator('[data-avatar="headband"]').check()
+    card=page.locator('.hero-card svg')
+    for style,hair in [('soft','Twists'),('sharp','Locs'),('classic','Cornrows')]:
+        page.locator(f'[data-style="{style}"]').click()
+        page.locator('#hair').select_option(hair)
+        for part in ['scarf','hat','glasses','robe']:
+            expect(card.locator(f'[data-accessory="{part}"]')).to_be_visible()
+        expect(card.locator('[data-fabric="stat-hero-scarf-knot"]')).to_have_count(1)
+        expect(card.locator('g[clip-path="url(#stat-hero-hatclip)"]')).to_have_count(2)
+        page.locator('[data-avatar="hat"]').uncheck()
+        expect(card.locator('[data-accessory="hat"]')).to_have_count(0)
+        expect(card.locator('g[clip-path="url(#stat-hero-hatclip)"]')).to_have_count(0)
+        page.locator('[data-avatar="hat"]').check()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        card.screenshot(path=str(OUT/f"accessory-{style}-{width}x{height}.png"))
+    for palette in ['Ember','Dusk','Spring','Rose','Tide']:
+        page.locator('#scarf').select_option(palette)
+        expect(card.locator('[data-accessory="scarf"]')).to_be_visible()
+    page.reload()
+    page.locator('[data-tab="Hero"]').click()
+    expect(card).to_have_attribute('aria-label','classic hero, Cornrows, wizard outfit, hat, glasses, scarf')
+    page.evaluate("window.scrollTo(0,0)")
+    page.screenshot(path=str(OUT/f"production-accessory-builder-{width}x{height}.png"))
+    page.locator('[data-tab="Today"]').click()
+    expect(page.locator('.banner-hero [data-accessory="scarf"]')).to_be_visible()
+    page.locator('[data-tab="Hero"]').click()
+    page.locator('[data-outfit="soccer"]').click()
+    expect(card.locator('[data-accessory="scarf"], [data-accessory="hat"], [data-accessory="robe"]')).to_have_count(0)
+    expect(card.locator('text')).to_have_text('7')
+    # Restore the pre-check cosmetic selection for the rest of the suite.
+    page.locator('#hair').select_option('Mop')
+    open_builder_group(page,"Face and hair")
+    page.locator('#glasses').select_option('none')
+    page.locator('[data-avatar="headband"]').uncheck()
+    print(f"PASS: {width}x{height} actual wizard accessory controls, all styles/palettes, hat clipping, persistence, Today avatar and soccer kit")
+
+
+FIXTURE={
+ "academySetup":1,
+ "routines":[
+  {"id":"wake","label":"Get ready for training","group":"Morning","stat":"PAC"},
+  {"id":"teeth","label":"Brush teeth","group":"Morning","stat":"DEF"},
+  {"id":"bag","label":"Pack school bag","group":"Morning","stat":"DEF","schoolOnly":True},
+  {"id":"homework","label":"Complete homework","group":"After school","stat":"VIS","schoolOnly":True},
+  {"id":"play","label":"Move and play","group":"After school","stat":"STA"},
+  {"id":"read","label":"Read a book","group":"Evening","stat":"IQ"}],
+ "events":[{"id":"club","label":"Example practice","time":"16:30","days":[1,2]}],
+ "school":{"daysOff":["2026-12-22"]},
+ "weather":{"town":"Example Town","latitude":10,"longitude":20},
+ "season":{"name":"Sample season","endDate":"2027-03-20"}
+}
+ENDPOINT="https://script.google.com/macros/s/fictional-test-only/exec"
+TOKEN="fixture-token-not-a-real-secret"
 def check_page(browser, width, height):
     page = browser.new_page(viewport={"width": width, "height": height}, timezone_id="UTC",
                             has_touch=True, device_scale_factor=1)
-    errors = []
+    errors,posts=[],[]
     page.on("pageerror", lambda exc: errors.append(str(exc)))
-    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(BASE+"/") else route.abort())
+    dates=[(START+timedelta(days=i)).strftime("%Y-%m-%d") for i in range(40)]
+    def route_request(route):
+        url=route.request.url
+        if url.startswith(BASE+"/"): route.continue_()
+        elif url.startswith("https://api.open-meteo.com/v1/forecast"):
+            route.fulfill(json={"daily":{"time":dates,"temperature_2m_min":[44]+[60]*39,"temperature_2m_max":[65]*40,
+              "precipitation_probability_max":[20,80]+[0]*38,"snowfall_sum":[0]*40,"weather_code":[3]*40}},headers={"Access-Control-Allow-Origin":"*"})
+        elif url.startswith("https://geocoding-api.open-meteo.com/v1/search"):
+            route.fulfill(json={"results":[{"name":"Example Town","latitude":10,"longitude":20}]},headers={"Access-Control-Allow-Origin":"*"})
+        elif url==ENDPOINT and route.request.method=="POST":
+            posts.append(json.loads(route.request.post_data));route.fulfill(status=200,body="ok",headers={"Access-Control-Allow-Origin":"*"})
+        else: route.abort()
+    page.route("**/*",route_request)
     page.clock.install(time=START)
     page.clock.pause_at(START + timedelta(seconds=1))
     page.goto(BASE+"/")
-    expect(page.get_by_text("Ready to train?")).to_be_visible()
-    expect(page.locator("details").nth(0)).to_have_attribute("open", "")
+    setup_profile(page,FIXTURE)
+    expect(page.get_by_text("Example practice",exact=False)).to_be_visible()
+    expect(page.get_by_text("Sample season",exact=True)).to_be_visible()
+    expect(page.locator("#drill-weather-jacket")).to_be_visible()
+    expect(page.get_by_text("ready for training",exact=False)).to_be_visible()
+    expect(page.locator("details[data-group]").nth(0)).to_have_attribute("open","")
+    page.locator('[data-tab="Match"]').click()
+    expect(page.get_by_text("Your story starts here")).to_be_visible()
+    expect(page.locator(".chronicle-art")).to_have_count(0)
+    page.locator('[data-tab="Homework"]').click()
+    expect(page.get_by_text("Unlocks on day 7.",exact=False)).to_be_visible()
+    page.locator('[data-tab="Today"]').click()
     page.locator("#drill-wake").check()
-    expect(page.locator("#drill-wake")).to_be_checked()
     page.reload()
     expect(page.locator("#drill-wake")).to_be_checked()
-    for idx in range(3):
-        details = page.locator("details").nth(idx)
-        if details.get_attribute("open") is None:
-            details.locator("summary").click()
-        for box in details.locator("input").all():
-            box.check()
-    expect(page.get_by_text("Training complete!", exact=False)).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "horizontal overflow"
-    page.screenshot(path=str(OUT/f"today-{width}x{height}.png"), full_page=True)
-    # Advance the clock and mark the following day as a school holiday.
-    page.evaluate("""() => {
-        const s=JSON.parse(localStorage.getItem('academy.v1'));
-        s.schoolDays['2026-12-22']=false;
-        localStorage.setItem('academy.v1',JSON.stringify(s));
-    }""")
-    page.reload()  # Load the externally injected fixture before the clock changes.
+    for group in ["Morning","After school","Evening"]:
+        details=page.locator(f'details[data-group="{group}"]')
+        if details.get_attribute("open") is None: details.locator("summary").click()
+        for checkbox in details.locator("input").all(): checkbox.check()
+    expect(page.get_by_text("Training complete!",exact=False)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.screenshot(path=str(OUT/f"today-{width}x{height}.png"),full_page=True)
+    # Parent settings are only available after the long press and correct PIN.
+    press_logo(page)
+    page.locator('#pin-form input[name="pin"]').fill("4321")
+    page.locator('#pin-form button[type="submit"]').click()
+    expect(page.get_by_text("Incorrect PIN.")).to_be_visible()
+    page.locator('#pin-form input[name="pin"]').fill("1234")
+    page.locator('#pin-form button[type="submit"]').click()
+    expect(page.get_by_text("Coach settings")).to_be_visible()
+    page.locator('[data-parent-tab="Schedule"]').click()
+    expect(page.locator("#modal").get_by_text("Example practice",exact=True)).to_be_visible()
+    page.locator('[data-parent-tab="Link"]').click()
+    page.locator('input[name="enabled"]').check()
+    page.locator('input[name="endpoint"]').fill(ENDPOINT)
+    page.locator('input[name="token"]').fill(TOKEN)
+    page.locator('form[data-parent-form="summary"] button[type="submit"]').click()
+    expect(page.get_by_text("Saved on this device.")).to_be_visible()
+    page.locator('[data-action="send"]').click()
+    expect(page.get_by_text("Submitted. Check the Sheet to confirm.")).to_be_visible()
+    assert len(posts)==1 and set(posts[0])=={"academySummary","sentOn","weeks","token"}
+    assert set(posts[0]["weeks"][0])=={"week","wins","daysRecorded","drillsCompleted","drillsApplicable","restDays","matchWon"}
+    assert posts[0]["token"]==TOKEN and "Sample Player" not in json.dumps(posts[0])
+    page.locator('[data-action="send"]').click()
+    expect(page.get_by_text("Already attempted today.")).to_be_visible()
+    assert len(posts)==1
+    page.locator('[data-action="exit"]').click()
     page.clock.fast_forward(24*60*60*1000)
-    assert page.evaluate("new Date().toISOString().slice(0,10)") == "2026-12-22"
     page.reload()
+    expect(page.get_by_text("No school today")).to_be_visible()
     expect(page.locator("#drill-bag")).to_have_count(0)
     expect(page.locator("#drill-homework")).to_have_count(0)
     expect(page.locator("#drill-wake")).not_to_be_checked()
-    assert not errors, errors
+    expect(page.locator("#drill-weather-jacket")).to_be_visible()
+    expect(page.get_by_text("Bring a raincoat.",exact=False)).to_be_visible()
+    # Jump to day 28 with the clock still under Playwright control.
+    for _ in range(3): page.clock.fast_forward(9*24*60*60*1000)
+    page.reload()
+    for title in ["Homework Helper","Focus Timer and Team Talk","Plan Ahead"]:
+        expect(page.locator("#modal h2")).to_have_text(title)
+        assert page.locator("dialog[open]").count()==1
+        page.locator("#modal [data-continue]").click()
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    page.locator('[data-tab="Homework"]').click()
+    page.locator('input[name="title"]').fill("Sample task")
+    page.locator('select[name="template"]').select_option("homework")
+    page.locator("#task-form button[type=submit]").click()
+    for checkbox in page.locator('input[data-step]').all(): checkbox.check()
+    expect(page.get_by_text("Homework drill complete.")).to_be_visible()
+    page.locator('[data-minutes="10"]').click()
+    page.locator('[data-timer="start"]').click()
+    page.clock.fast_forward(10*60*1000)
+    expect(page.locator('#timer-label')).to_have_text("TIME!")
+    page.locator('[data-timer="extend"]').click()
+    expect(page.locator('#timer-label')).to_have_text("5:00")
+    page.locator('[data-timer="finish"]').click()
+    page.locator('[data-tab="Today"]').click()
+    page.locator('details[data-group="After school"] summary').click()
+    expect(page.locator("#drill-homework")).to_be_checked()
+    page.locator('[data-tab="Hero"]').click()
+    page.locator('[data-style="sharp"]').click()
+    expect(page.locator("#hair")).to_have_value("Wild")
+    expect(page.locator("#hair option",has_text="Surge · Win 3 matches")).to_have_attribute("disabled","")
+    page.locator('[data-builder-group="Face and hair"] summary').click()
+    page.locator("#eyeStyle").select_option("Gentle")
+    page.locator("#mouth").select_option("Grin")
+    page.locator('[data-style="classic"]').click()
+    expect(page.locator("#hair")).to_have_value("Mop")
+    expect(page.locator("#eyeStyle")).to_have_value("Gentle")
+    expect(page.locator("#mouth")).to_have_value("Grin")
+    page.locator('[data-draw="open"]').click()
+    canvas=page.locator("#drawing-pad")
+    expect(canvas).to_be_visible()
+    box=canvas.bounding_box()
+    page.mouse.move(box["x"]+40,box["y"]+40)
+    page.mouse.down()
+    page.mouse.move(box["x"]+100,box["y"]+110,steps=8)
+    page.mouse.up()
+    page.locator('[data-use]').click()
+    expect(page.locator(".hero-card img.drawing-avatar")).to_be_visible()
+    page.reload()
+    page.locator('[data-tab="Hero"]').click()
+    expect(page.locator(".hero-card img.drawing-avatar")).to_be_visible()
+    page.locator('[data-draw="switch"]').click()
+    check_accessory_builder(page,width,height)
+    for theme in ["Academy","Dojo Village","Cyber City","Sky Isles","Star Forge"]:
+        page.locator(f'[data-theme="{theme}"]').click()
+        page.locator('[data-tab="Today"]').click()
+        page.wait_for_function("() => {const img=document.querySelector('.hero-banner img');return img.complete && img.naturalWidth===1440}")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator('[data-tab="Hero"]').click()
+    page.locator('[data-tab="Match"]').click()
+    # Actual closed history is archived even if later hero/theme edits occur.
+    chapter_dates = page.locator("#chapter-week option").evaluate_all("opts => opts.map(o => o.value)")
+    assert len(chapter_dates)>=4,chapter_dates
+    page.locator("#chapter-week").select_option("2026-12-21")
+    expect(page.locator(".chronicle-art > svg")).to_be_visible()
+    expect(page.locator(".chronicle-art > svg > desc")).to_contain_text("1 day won")
+    before = page.evaluate("JSON.parse(localStorage.getItem('academy.v1')).chapters['2026-12-21']")
+    assert before["theme"]=="Academy"
+    assert page.locator(".chronicle-art svg[viewBox='-24 0 238 692']").count()==1
+    page.wait_for_function("""() => [...document.querySelectorAll('.chronicle-art image')].some(i => i.getAttribute('href').endsWith('academy.webp'))""")
+    capture_chapter(page, f"manga-{width}x{height}.png")
+    page.reload()
+    page.locator('[data-tab="Match"]').click()
+    page.locator("#chapter-week").select_option("2026-12-21")
+    assert page.evaluate("JSON.parse(localStorage.getItem('academy.v1')).chapters['2026-12-21']") == before
+    for tab in ["Today","Homework","Hero","Match"]:
+        page.locator(f'[data-tab="{tab}"]').click()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),tab
+        page.screenshot(path=str(OUT/f"production-{tab.lower()}-{width}x{height}.png"),full_page=False)
+    assert not errors,errors
+    print(f"PASS: production {width}x{height}, setup and schedule, school holiday, cold/rain jacket, PIN, summary keys, queued unlocks, homework/timer, drawing/persistence, all themes and four tabs")
     page.goto(BASE+"/review/")
     expect(page.locator(".sample")).to_have_count(62)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "review overflow"
@@ -70,11 +293,145 @@ def check_page(browser, width, height):
     page.screenshot(path=str(OUT/f"svg-review-{width}x{height}.png"), full_page=True)
     page.goto(BASE+"/review/environments.html")
     expect(page.locator("figure")).to_have_count(5)
+    page.wait_for_function("""() => [...document.querySelectorAll('figure img')].every(img => img.complete && img.naturalWidth===1440 && img.naturalHeight===810)""")
+    assert page.locator("figure img").count() == 5
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "environment review overflow"
     assert not errors, errors
     page.screenshot(path=str(OUT/f"environment-review-{width}x{height}.png"), full_page=True)
+    page.goto(BASE+"/review/app.html")
+    stored = page.evaluate("localStorage.getItem('academy.v1')")
+    for tab in ["Today","Homework","Hero","Match"]:
+        page.locator(f'nav button[data-tab="{tab}"]').click()
+        expect(page.locator(f'nav button[data-tab="{tab}"]')).to_have_attribute("aria-current","page")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{tab} preview overflow"
+        assert not errors, errors
+        if tab == "Hero":
+            page.wait_for_function("""() => {const imgs=[...document.querySelectorAll('.theme-select img')];return imgs.length===5&&imgs.every(img=>img.complete&&img.naturalWidth===1440&&img.naturalHeight===810)}""")
+            page.locator(".theme-select img").evaluate_all("imgs => Promise.all(imgs.map(img => img.decode()))")
+        page.screenshot(path=str(OUT/f"preview-{tab.lower()}-{width}x{height}.png"), full_page=False)
+    # All five painted themes must actually load from the repository and keep
+    # a separately rendered, unwarped SVG character in the Today banner.
+    for theme in ["Academy","Dojo Village","Cyber City","Sky Isles","Star Forge"]:
+        page.locator('nav button[data-tab="Hero"]').click()
+        page.locator(f'[data-theme="{theme}"]').click()
+        page.locator('nav button[data-tab="Today"]').click()
+        page.wait_for_function("""() => {const img=document.querySelector('.hero-banner img');return img.complete && img.naturalWidth===1440 && img.naturalHeight===810}""")
+        expect(page.locator('.hero-banner .banner-hero svg')).to_have_count(1)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), theme
+        assert page.locator('.hero-banner img').evaluate("(img) => getComputedStyle(img).objectFit")=="cover"
+        page.screenshot(path=str(OUT/f"hybrid-{theme.lower().replace(' ','-')}-{width}x{height}.png"), full_page=False)
+    page.locator('nav button[data-tab="Homework"]').click()
+    for checkbox in page.locator('input[data-step]').all():
+        checkbox.check()
+    expect(page.get_by_text("Homework drill complete.")).to_be_visible()
+    page.locator('[data-minutes="10"]').click()
+    page.locator('[data-timer="start"]').click()
+    page.clock.fast_forward(10*60*1000)
+    expect(page.locator('#timer-label')).to_have_text("TIME!")
+    page.locator('[data-timer="extend"]').click()
+    expect(page.locator('#timer-label')).to_have_text("5:00")
+    page.locator('[data-timer="finish"]').click()
+    page.locator('nav button[data-tab="Hero"]').click()
+    page.locator('[data-style="sharp"]').click()
+    expect(page.locator("#hair")).to_have_value("Wild")
+    locked = page.locator("#hair option",has_text="Surge · Win 3 matches")
+    expect(locked).to_have_attribute("disabled","")
+    assert locked.evaluate("(option) => option.disabled"), "Surge must be natively disabled"
+    page.locator('[data-builder-group="Face and hair"] summary').click()
+    page.locator('#eyeStyle').select_option('Gentle')
+    page.locator('#mouth').select_option('Grin')
+    page.locator('#skin').select_option('Deep')
+    page.locator('[data-style="classic"]').click()
+    expect(page.locator('#hair')).to_have_value("Mop")
+    expect(page.locator('#eyeStyle')).to_have_value("Gentle")
+    expect(page.locator('#mouth')).to_have_value("Grin")
+    expect(page.locator('#skin')).to_have_value("Deep")
+    page.locator('[data-builder-group="Soccer kit"] summary').click()
+    gold = page.locator('#pattern option',has_text="gold · Win 6 matches")
+    assert gold.evaluate("(option) => option.disabled")
+    page.locator('[data-avatar="number"]').fill('23')
+    page.locator('[data-avatar="number"]').press('Tab')
+    expect(page.locator('.hero-card svg text')).to_have_text("23")
+    page.locator('[data-outfit="wizard"]').click()
+    expect(page.locator('[data-outfit="wizard"]')).to_have_attribute("aria-pressed","true")
+    page.locator('[data-builder-group="Wizard accessories"] summary').click()
+    page.locator('[data-avatar="hat"]').check()
+    page.locator('#scarf').select_option('Tide')
+    page.locator('#robe').select_option('Forest')
+    expect(page.locator('.hero-card svg')).to_have_attribute('aria-label', 'classic hero, Mop, wizard outfit, hat, scarf')
+    expect(page.locator('.hero-card svg text')).to_have_count(0)
+    expect(page.locator('[data-avatar="magpie"]')).to_be_disabled()
+    page.evaluate("window.scrollTo(0,0)")
+    page.locator(".theme-select img").evaluate_all("imgs => Promise.all(imgs.map(img => img.decode()))")
+    page.screenshot(path=str(OUT/f"preview-wizard-{width}x{height}.png"), full_page=False)
+    assert page.evaluate("localStorage.getItem('academy.v1')") == stored, "design preview touched live data"
+    assert not errors, errors
     page.close()
-    print(f"PASS: {width}x{height} routine completion, reload, holiday, SVG review, all five environments, local fonts, no page errors")
+    print(f"PASS: {width}x{height} routine completion, reload, holiday, SVG review, all five environments, local fonts, four-tab preview, timer and builder, no page errors")
+
+
+def check_manga_story(browser, width, height):
+    page = browser.new_page(viewport={"width":width,"height":height}, timezone_id="UTC",has_touch=True,device_scale_factor=1)
+    errors=[]
+    page.on("pageerror",lambda exc:errors.append(str(exc)))
+    page.clock.install(time=START)
+    page.clock.pause_at(START+timedelta(seconds=1))
+    page.goto(BASE+"/")
+    setup_profile(page)
+    # Fictional history injected as a test fixture only; the production code
+    # must calculate the finalized result, chapter, and cosmetic history.
+    page.evaluate("""() => {
+      const s=JSON.parse(localStorage.getItem('academy.v1'));
+      s.started='2026-12-07';
+      s.routines=[
+        {id:'homework',label:'Complete homework',group:'After school',stat:'VIS',schoolOnly:true},
+        {id:'ready',label:'Prepare for tomorrow',group:'Evening',stat:'DEF'}
+      ];
+      s.days={};
+      for(let i=0;i<14;i++){
+        const d=new Date(Date.UTC(2026,11,7+i,12)),key=d.toISOString().slice(0,10);
+        const school=d.getUTCDay()>0&&d.getUTCDay()<6;
+        const drills=s.routines.filter(r=>!r.schoolOnly||school);
+        const winning=i<7?[0,2,4].includes(i):[7,8,10,11].includes(i);
+        s.days[key]={drills,done:winning?Object.fromEntries(drills.map(r=>[r.id,true])):{},awarded:{}};
+      }
+      s.focusByWeek={'2026-12-14':'homework','2026-12-21':'ready'};
+      s.hero={style:'soft',hair:'Twists',skin:'Deep',hairColor:'Midnight',number:7,
+        outfit:'wizard',hat:true,glasses:'Round',scarf:'Tide',robe:'Dusk'};
+      s.theme='Dojo Village';delete s.matches;delete s.chapters;
+      localStorage.setItem('academy.v1',JSON.stringify(s));
+    }""")
+    page.reload()
+    # Day 14 may queue the two introductory celebrations; dismiss in order.
+    for title in ["Homework Helper","Focus Timer and Team Talk"]:
+        expect(page.locator("#modal h2")).to_have_text(title)
+        page.locator("#modal [data-continue]").click()
+    page.locator('[data-tab="Match"]').click()
+    expect(page.locator("#chapter-week")).to_have_value("2026-12-14")
+    art=page.locator(".chronicle-art > svg")
+    expect(art.locator(":scope > desc")).to_contain_text("Complete homework: 4 of 5 completed")
+    expect(art.locator(":scope > desc")).to_contain_text("4 days won, versus 3 last week")
+    expect(art.locator('svg[aria-label*="wizard outfit"]').first).to_be_visible()
+    expect(art.locator('svg[aria-label*="soccer outfit"]')).to_have_count(1)
+    expect(art.locator('svg[aria-label*="wizard outfit"] [data-accessory="scarf"]')).to_have_count(3)
+    expect(art.locator('svg[aria-label*="wizard outfit"] [data-accessory="hat"]')).to_have_count(3)
+    expect(art.locator('svg[aria-label*="soccer outfit"] [data-accessory="scarf"]')).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.wait_for_function("""async () => {
+      const img=document.querySelector('.chronicle-art image');
+      if(!img||!img.getAttribute('href').endsWith('dojo-village.webp'))return false;
+      const bitmap=new Image();bitmap.src=img.getAttribute('href');await bitmap.decode();
+      return bitmap.naturalWidth===1440;
+    }""")
+    capture_chapter(page, f"chronicles-strong-{width}x{height}.png")
+    page.evaluate("window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})")
+    page.screenshot(path=str(OUT/f"chronicles-ending-{width}x{height}.png"))
+    page.locator("#chapter-week").select_option("2026-12-07")
+    expect(art.locator(":scope > desc")).to_contain_text("3 days won")
+    capture_chapter(page, f"chronicles-challenging-{width}x{height}.png")
+    assert not errors,errors
+    print(f"PASS: {width}x{height} actual closed-week manga, recovery and drill counts, wardrobe, local paintings and archive")
+    page.close()
 
 def check_offline(browser):
     # This HTTPS server uses a disposable self-signed test-only certificate.
@@ -96,32 +453,66 @@ def check_offline(browser):
             page.clock.install(time=START)
             page.clock.pause_at(START+timedelta(seconds=1))
             page.goto(f"https://localhost:{secure.server_port}/")
-            expect(page.get_by_text("Ready to train?")).to_be_visible()
+            setup_profile(page)
             page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=30000)
             page.locator("#drill-wake").check()
+            page.locator('[data-tab="Hero"]').click()
+            page.locator('[data-outfit="wizard"]').click()
+            open_builder_group(page,"Wizard accessories")
+            page.locator('[data-avatar="hat"]').check()
+            page.locator('#scarf').select_option('Tide')
+            page.locator('#robe').select_option('Forest')
+            page.locator('[data-tab="Today"]').click()
             context.set_offline(True)
             page.reload()
             expect(page.locator("#drill-wake")).to_be_checked()
             page.locator("#drill-teeth").check()
             expect(page.locator("#drill-teeth")).to_be_checked()
             assert page.evaluate("""async () => {
-              for (const file of ["fonts/Bangers-Regular.ttf", "fonts/Nunito-Variable.ttf", "fonts/fonts.css"]) {
+              for (const file of ["fonts/Bangers-Regular.ttf", "fonts/Nunito-Variable.ttf", "fonts/fonts.css", "art/environments.mjs", "review/accessory-art.mjs", "art/environments/academy.webp", "art/environments/dojo-village.webp", "art/environments/cyber-city.webp", "art/environments/sky-isles.webp", "art/environments/star-forge.webp"]) {
                 if (!(await fetch(file)).ok) return false;
               }
               return true;
-            }"""), "local fonts were not cached"
+            }"""), "local fonts or environment paintings were not cached"
             page.screenshot(path=str(OUT/"today-offline.png"), full_page=True)
+            page.locator('[data-tab="Hero"]').click()
+            expect(page.locator('.hero-card [data-accessory="scarf"]')).to_be_visible()
+            expect(page.locator('.hero-card [data-accessory="hat"]')).to_be_visible()
+            page.locator('.hero-card svg').screenshot(path=str(OUT/"accessory-offline.png"))
+            page.locator('[data-tab="Today"]').click()
+            page.clock.fast_forward(7*24*60*60*1000)
+            page.reload()
+            expect(page.locator("#modal h2")).to_have_text("Homework Helper")
+            page.locator("#modal [data-continue]").click()
+            page.locator('[data-tab="Match"]').click()
+            expect(page.locator(".chronicle-art > svg")).to_be_visible()
+            assert page.evaluate("""async () => {
+              const img=document.querySelector('.chronicle-art image');
+              const response=await fetch(img.getAttribute('href'));
+              return response.ok && (await response.blob()).size>0;
+            }""")
+            capture_chapter(page, "manga-offline.png")
             context.close()
-            print("PASS: HTTPS service worker installation, offline reload, local fonts and local routine completion")
+            print("PASS: HTTPS service worker installation, offline reload, local fonts, all five paintings, local routine completion and offline manga")
         finally:
             secure.shutdown()
 
 try:
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(args=["--ignore-certificate-errors"])
+        browser = playwright.chromium.launch(args=["--ignore-certificate-errors"], **({"executable_path": os.environ["CHROMIUM_EXECUTABLE"]} if os.environ.get("CHROMIUM_EXECUTABLE") else {}))
+        failures=[]
         for size in [(820,1180), (1180,820)]:
-            check_page(browser, *size)
-        check_offline(browser)
+            try:
+                check_page(browser, *size)
+                check_manga_story(browser, *size)
+            except Exception as exc:
+                failures.append(f"{size}: {exc}")
+                traceback.print_exc()
+        try: check_offline(browser)
+        except Exception as exc:
+            failures.append(f"offline: {exc}")
+            traceback.print_exc()
         browser.close()
+        if failures: raise AssertionError("\n".join(failures))
 finally:
     server.shutdown()
