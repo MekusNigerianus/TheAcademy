@@ -196,8 +196,8 @@ export function renderHero({style='soft',hair='Mop',gear=false,outfit=gear?'wiza
  const jawShade=sharp?'M134 79Q143 88 140 108Q134 135 101 151Q119 136 126 117Q132 101 134 79Z':'M133 84Q144 102 135 121Q124 141 101 151Q119 138 124 119Q130 101 133 84Z';
  const faceShading=classic?'':`<g clip-path="url(#${id}-faceclip)">`+
    path(jawShade,`url(#${id}-skinshadow)`)+
-   (sharp?`<g opacity=".12">`+path(jawShade,`url(#${id}-dots)`)+'</g>':'')+
-   path('M49 76Q92 45 143 76L141 80Q96 60 51 83Z',mix(skin,'#39272f',.20))+
+   // The background retains manga screentone. Face shading stays smooth:
+   // a universal hairline strip or individual face dots read as artifacts.
    flair(id,skin)+'</g>';
  let eyes='';
  const focused=eyeStyle==='Focused',gentle=eyeStyle==='Gentle';

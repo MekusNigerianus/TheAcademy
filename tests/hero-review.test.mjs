@@ -92,3 +92,11 @@ test('hair and shading containment survives every hairstyle, six skin tones, and
   if(!gear)assert.ok(svg.includes('clip-path="url(#'+id+'-jerseyclip)"'));
  }
 });
+
+test('sharp screentone stays in its background; face shadow is smooth and silhouette-bounded',()=>{
+ const sharp=renderHero({style:'sharp',hair:'High-top fade',id:'shadow'});
+ assert.match(sharp,/fill="url\(#shadow-dots\)" opacity="\.16"/);
+ assert.doesNotMatch(sharp,/fill="url\(#shadow-dots\)" stroke=/);
+ assert.doesNotMatch(sharp,/M49 76Q92 45 143 76/);
+ assert.match(sharp,/clip-path="url\(#shadow-faceclip\)"/);
+});
