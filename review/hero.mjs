@@ -21,7 +21,15 @@ export function renderHero({style='soft',hair='Mop',gear=false,skin=palette.warm
  if(['Long','Locs','Cornrows','Tied back'].includes(hair)){
    if(hair==='Long') back=hp('M49 61 Q49 25 92 25 Q142 24 151 65 Q157 110 169 157 Q141 150 128 165 L63 165 Q35 170 23 155 Q42 120 40 80Z')+streak('M47 92 Q40 132 32 150 M136 80 Q148 130 157 150');
    else if(hair==='Tied back')back=hp('M133 63 Q166 58 160 81 Q175 97 159 107 L145 97 L152 118 Q124 98 127 72Z');
-   else for(let i=0;i<5;i++){const x=42+i*5;back+=path(`M${x} 58 Q${x-12} 105 ${x-17} 154`,'none',ink,12)+path(`M${x} 58 Q${x-12} 105 ${x-17} 154`,'none',hairColor,8)+line(`M${x-1} 74 Q${x-9} 113 ${x-14} 145`,palette.highlight,1.6)}
+   else {
+     const braid=hair==='Cornrows',count=braid?4:6;
+     for(const side of [-1,1])for(let i=0;i<count;i++){
+       const x=95+side*(42+i*2.4),mid=x+side*(4+i*1.5),endX=x+side*(9+i*2.3),endY=144+(i%3)*6;
+       const strand=`M${x} ${62+i*2} Q${mid} 107 ${endX} ${endY}`;
+       back+=line(strand,ink,braid?8:11)+line(strand,hairColor,braid?5.8:8)+line(`M${x-side} ${66+i*2} Q${mid-side*1.4} 108 ${endX-side} ${endY-4}`,palette.highlight,1.4);
+       for(let j=0;j<6;j++){const y=83+j*9,xx=x+(endX-x)*(y-62)/(endY-62);back+=line(`M${xx-2} ${y-2}l4 2 -3 3`,braid?palette.highlight:ink,braid?1.2:.8)}
+     }
+   }
  }
  switch(hair){
  case 'Mop':front+=hp('M43 82 Q29 74 43 62 Q28 50 52 48 Q39 36 65 36 Q63 22 87 29 Q103 15 118 31 Q142 25 146 48 Q160 53 148 70 L143 91 Q133 79 124 62 Q112 84 106 87 L103 62 Q90 81 76 86 L82 62 Q63 78 52 88 L54 72Z')+streak('M48 60 Q66 43 88 42 M82 35 Q108 32 123 47 M114 41 Q136 44 140 62');break;
@@ -33,22 +41,76 @@ export function renderHero({style='soft',hair='Mop',gear=false,skin=palette.warm
   for(let i=0;i<17;i++){const angle=Math.PI+i*Math.PI/16,x=95+55*Math.cos(angle),y=76+44*Math.sin(angle);front+=c(x,y,12,11)+line(`M${x-5} ${y+1}q-3 -9 6 -7`,palette.highlight,1.7)}
   for(let i=0;i<8;i++){const x=49+i*12,y=65-(i%3)*4;front+=c(x,y,10,11)+line(`M${x-4} ${y+3}q-5 -8 4 -9`,palette.highlight,1.6)}break;}
  case 'Locs':{
-  for(let i=0;i<8;i++){const x=48+i*13;front+=line(`M98 35 Q${x} 40 ${x-4} 87`,ink,11)+line(`M98 35 Q${x} 40 ${x-4} 87`,hairColor,8)+line(`M${x} 51 L${x-2} 79`,palette.highlight,2)}
-  front+=line('M44 71 Q36 114 38 137 M143 71 Q155 112 152 138',ink,10)+line('M44 71 Q36 114 38 137 M143 71 Q155 112 152 138',hairColor,7);break;}
+   // Individual locs follow curved roots and taper gently. A continuous cap
+   // keeps the forehead free of accidental transparent gaps.
+   front=hp('M43 92 Q32 61 54 36 Q89 16 121 32 Q150 43 148 87 L139 93 L134 65 Q93 48 56 68 L50 89Z');
+   const strands=[
+    ['M79 34Q57 36 50 58Q44 72 43 94',10],
+    ['M89 30Q69 32 61 51Q56 64 49 79',11],
+    ['M96 31Q82 38 78 54Q75 68 65 85',11],
+    ['M101 32Q100 45 91 57Q88 67 85 80',10],
+    ['M105 33Q119 40 113 56Q112 67 105 79',10],
+    ['M111 34Q135 38 131 57Q128 70 123 82',11],
+    ['M119 37Q146 48 144 69Q145 80 148 95',10]
+   ];
+   for(const [i,[d,width]] of strands.entries()){
+    front+=line(d,ink,width+2)+line(d,hairColor,width)+line(d,palette.highlight,1.5);
+    // Short cross-strand ridges are intentionally staggered.
+    const x=49+i*15;
+    for(let j=0;j<3;j++){const y=56+j*6+(i%2)*2;front+=line(`M${x-2} ${y}q2 2 4 0`,ink,.9)}
+   }
+   break;}
  case 'High-top fade':case 'Short fade':case '360 waves':case 'Flat-top':{
-   const tall=hair==='High-top fade'||hair==='Flat-top',top=tall?25:40;
-   front=hp(`M43 91 L42 63 Q41 ${top} 66 ${top} Q95 ${top-9} 123 ${top} Q149 ${top+1} 148 64 L144 91 L137 89 L134 65 Q102 53 57 65 L53 89Z`);
-   front+=path('M44 69 L55 65 L53 89 L44 91 M135 65 L147 69 L145 91 L138 89Z',`url(#${id}-fade)`);
-   if(hair==='360 waves')for(let i=0;i<4;i++)front+=streak(`M49 ${58-i*5} Q91 ${44-i*5} 140 ${58-i*5}`);
-   else if(hair!=='Flat-top')for(let row=0;row<(tall?4:2);row++)for(let j=0;j<10;j++){const x=52+j*9,y=top+9+row*7+(j%2)*2;front+=line(`M${x} ${y}q-3 -4 2 -5 q5 0 2 5`,palette.highlight,1.1)}
-   front+=line('M55 65 Q95 53 134 65',ink,2.1);break;}
+   const tall=hair==='High-top fade'||hair==='Flat-top',top=tall?26:40;
+   const silhouette=hair==='High-top fade'?'M43 87 L42 55 Q40 43 46 34 Q48 26 60 27 Q70 19 83 23 Q97 18 112 23 Q130 20 140 29 Q151 31 149 56 L145 89 L136 89 L134 65 Q95 54 56 65 L53 89Z':
+    hair==='Flat-top'?'M43 89 L42 43 L48 26 Q92 18 140 25 L149 43 L146 89 L137 89 L134 65 Q95 54 56 65 L53 89Z':
+    'M43 89 Q34 53 58 40 Q95 24 132 40 Q156 53 146 89 L137 89 L134 65 Q95 54 56 65 L53 89Z';
+   front=hp(silhouette);
+   front+=path('M43 64 L56 65 L53 89 L43 89Z M134 65 L148 64 L145 89 L137 89Z',`url(#${id}-fade)`);
+   if(hair==='360 waves'){
+    for(let i=0;i<5;i++){
+     const y=60-i*5.3;
+     front+=line(`M${46+i*1.7} ${y+3} Q68 ${y-8} 83 ${y-7} Q103 ${y-13} 120 ${y-6} Q132 ${y-4} ${145-i*1.7} ${y+4}`,palette.highlight,1.8)+line(`M${48+i*1.7} ${y+5} Q95 ${y-12} ${143-i*1.7} ${y+5}`,ink,1.05)
+    }
+   }else if(hair!=='Flat-top'){
+    for(let row=0;row<(tall?6:3);row++)for(let j=0;j<15;j++){
+     const x=50+j*6.35+(row%2)*2,y=top+7+row*5.1+(j%3)*1.6;
+     if((x<59||x>134)&&row===0)continue;
+     front+=line(`M${x-1.6} ${y+1}q-2.5 -3.5 1 -3.4q3 .3 1.2 3`,(j+row)%3?palette.highlight:'#918079',.95)
+    }
+   }
+   // Clean squared lineup; softly faded temple edges.
+   front+=line('M55 67 L58 64 Q96 54 133 64 L135 67',ink,2.1);
+   break;}
  case 'Cornrows':{
    front=hp('M43 93 Q34 52 62 35 Q95 18 127 35 Q153 50 146 93 L138 87 L135 66 Q98 47 56 67 L51 89Z');
-   for(let i=0;i<7;i++){const x=49+i*15,mid=52+i*13;front+=line(`M${x} 69 Q${mid} 44 95 29`,palette.deep,1.1)+line(`M${x+4} 67 Q${mid+4} 44 97 31`,palette.highlight,3.1)+path(`M${x+4} 65 Q${mid+4} 44 97 31`,'none',ink,.9)}
+   // Parallel curved rows with narrow visible part lines and repeated stitches.
+   const braids=[
+    'M49 73Q44 51 69 36Q84 29 97 29',
+    'M61 65Q54 43 81 33Q96 29 107 33',
+    'M73 61Q64 38 94 31Q109 32 120 38',
+    'M86 59Q76 36 107 33Q125 37 132 46',
+    'M99 58Q94 37 120 39Q137 48 138 55',
+    'M112 60Q111 43 132 46Q145 54 145 66',
+    'M125 63Q128 50 141 56Q149 68 141 84'
+   ];
+   for(const d of braids){front+=line(d,palette.deep,7.2)+line(d,ink,6.1)+line(d,hairColor,4.7)+line(d,palette.highlight,1.5)}
+   for(let i=0;i<7;i++)for(let j=0;j<3;j++){
+    const x=48+i*14+j*1.3,y=57-j*6+(i%3)*2;
+    front+=line(`M${x} ${y}l2.4 2.3 -2.8 2.2`,palette.highlight,1.1)
+   }
    break;}
  case 'Twists':{
-   for(let i=0;i<12;i++){const x=39+i*10,y=55-Math.sin(i/11*Math.PI)*23;front+=ellipse(x,y,10,15,h,ink,1.5)+streak(`M${x-5} ${y-6}q10 -4 10 5 q-4 8 -11 7`)}
-   for(let i=0;i<7;i++){const x=53+i*14,y=66-(i%2)*5;front+=ellipse(x,y,9,13,h,ink,1.7)+streak(`M${x-5} ${y-6}q10 -4 10 5 q-4 8 -11 7`)}break;}
+   front=hp('M43 85 Q32 48 65 31 Q95 18 126 31 Q156 47 147 87 L137 86 L134 64 Q95 50 57 66 L52 88Z');
+   for(let i=0;i<12;i++){
+    const x=41+i*9.6,y=54-Math.sin(i/11*Math.PI)*26,tilt=-35+i*6;
+    front+=`<g transform="rotate(${tilt} ${x} ${y})">`+ellipse(x,y,9,14,h,ink,1.7)+line(`M${x-5} ${y-8}q12 2 9 7q-12 1 -8 9`,palette.highlight,1.8)+line(`M${x-4} ${y-2}q10 0 9 5`,ink,1.1)+'</g>';
+   }
+   for(let i=0;i<8;i++){
+    const x=49+i*13,y=65-(i%3)*4,tilt=(i%2?-29:24);
+    front+=`<g transform="rotate(${tilt} ${x} ${y})">`+ellipse(x,y,8.8,12.5,h,ink,1.6)+line(`M${x-5} ${y-7}q12 1 9 7q-11 1 -8 8`,palette.highlight,1.8)+'</g>';
+   }
+   break;}
  case 'Wild':front+=hp('M44 96 L22 70 L45 67 L25 42 L61 49 L48 16 L86 33 L95 9 L111 32 L143 19 L133 41 L162 43 L147 58 L165 77 L143 91 L128 61 L112 83 L106 58 L77 87 L84 60 L52 84Z')+streak('M39 54 L79 48 L55 27 M86 44 L95 24 L112 48 M116 48 L144 33');break;
  case 'Swept':front+=hp('M43 93 L28 69 L43 57 L26 48 L65 34 L53 21 L96 30 L135 12 L131 31 L158 25 L143 48 L165 51 L141 78 L134 90 L121 60 L99 81 L103 56 L53 86Z')+streak('M47 60 L103 39 L139 33 M85 51 L124 29');break;
  case 'Shaggy':front+=hp('M41 96 L31 77 L39 52 L26 39 L59 42 L57 23 L91 30 L107 18 L130 31 L149 32 L144 51 L161 60 L147 96 L135 87 L128 65 L107 90 L110 58 L84 82 L86 58 L58 91 L57 74Z')+streak('M45 53 L83 43 L109 33 M96 51 L129 44 L143 61');break;
@@ -62,7 +124,7 @@ export function renderHero({style='soft',hair='Mop',gear=false,skin=palette.warm
    eyes+=path(sharp?`M${x-13} 95 L${x+13} 90 Q${x+10} 109 ${x-5} 108Z`:`M${x-13} 94 Q${x} 85 ${x+13} 94 Q${x+10} 111 ${x-7} 109 Q${x-12} 104 ${x-13} 94Z`,'#fff7e7',ink,1.9)+ellipse(x+1,99,6.8,9,'#69493b',ink,1)+ellipse(x+1,100,3.5,6,'#292431')+ellipse(x-1,95,2.4,2.4,'#fffaf0')+line(`M${x-14} 85 Q${x} ${sharp?78:80} ${x+13} 85`,ink,2.8);
  }
  const jersey=path('M78 142 L75 155 Q50 160 29 174 L15 221 L175 221 L162 174 Q143 160 119 155 L116 142Z',k,ink,w)+path('M75 155 L96 171 L119 155 L124 160 L96 180 L69 160Z','#f9e6c7',ink,1.6)+path('M24 189 L41 196 L36 221 L15 221Z','#25445d')+path('M151 196 L168 188 L175 221 L156 221Z','#25445d')+line('M39 175 L50 210 M152 176 L140 220','#90a8b4',1.5)+`<text x="96" y="210" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="27" fill="white" stroke="${ink}" stroke-width="2.8" paint-order="stroke">${Number.isInteger(number)&&number>=0&&number<=99?number:7}</text>`;
- const hat=path('M20 60 Q55 44 65 39 L82 9 Q93 0 116 7 L104 17 L131 42 Q161 46 175 61 Q164 75 97 73 Q31 74 20 60Z','#383653',ink,2.5)+path('M65 39 Q96 53 131 42 L136 48 Q97 61 59 46Z','#b87552',ink,1.4)+line('M26 59 Q98 51 168 60','#a999ba',2);
+ const hat=path('M20 60 Q55 44 65 39 L82 13 Q94 1 115 9 L105 20 L131 42 Q161 46 175 61 Q164 75 97 73 Q31 74 20 60Z',`url(#${id}-hat)`,ink,2.5)+path('M65 39 Q96 53 131 42 L136 48 Q97 61 59 46Z','#b87552',ink,1.4)+line('M26 59 Q98 51 168 60','#a999ba',2)+line('M81 21 Q92 12 103 13 M70 40 Q91 44 106 42','#8c809f',1.9);
  const glasses=path('M57 94 Q72 86 87 94 L88 101 Q85 113 73 113 Q58 111 57 94Z M101 94 Q119 86 135 94 L135 101 Q132 113 118 113 Q104 112 101 94Z','none',ink,3.3)+line('M88 96 Q94 90 101 96',ink,3);
  const glassesArms=line('M59 96 L50 92 M135 95 L143 91',ink,2);
  const scarf=path('M73 150 Q95 162 121 150 L125 165 Q96 177 69 164Z','#bd6843',ink,2)+path('M79 163 L65 175 L53 211 L66 213 L85 173Z','#bd6843',ink,2)+path('M57 193 L72 196 L69 203 L54 201Z','#eab36c')+ellipse(76,167,9,8,'#d18c50',ink,1.5);
@@ -73,6 +135,7 @@ export function renderHero({style='soft',hair='Mop',gear=false,skin=palette.warm
  <linearGradient id="${id}-hair" x1="10%" y1="0%" x2="80%" y2="100%"><stop stop-color="${palette.highlight}"/><stop offset=".42" stop-color="${hairColor}"/><stop offset="1" stop-color="#262531"/></linearGradient>
  <linearGradient id="${id}-kit" x2="90%" y2="100%"><stop stop-color="#7899ad"/><stop offset=".5" stop-color="${kit}"/><stop offset="1" stop-color="#27394d"/></linearGradient>
  <linearGradient id="${id}-sky" x2="0%" y2="100%"><stop stop-color="#86afc5"/><stop offset="1" stop-color="#f7e8be"/></linearGradient>
+ <linearGradient id="${id}-hat" x2="85%" y2="100%"><stop stop-color="#8c809f"/><stop offset=".45" stop-color="#4b4565"/><stop offset="1" stop-color="#2b2d46"/></linearGradient>
  <linearGradient id="${id}-fade" x2="0%" y2="100%"><stop stop-color="${hairColor}"/><stop offset="1" stop-color="${skin}"/></linearGradient>
  <pattern id="${id}-dots" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#253348"/></pattern>
  <clipPath id="${id}-hatclip"><path d="M40 72H150L158 105L190 152V222H0V152L32 105Z"/></clipPath></defs>${bg}
