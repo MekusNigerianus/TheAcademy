@@ -8,7 +8,7 @@ This integration sends only the previous and current week's aggregate counts. It
 2. In Extensions > Apps Script, paste the contents of Weekly.gs into a new script and save.
 3. In Project Settings > Script Properties, add SPREADSHEET_ID (the Sheet's ID from its URL) and SUMMARY_TOKEN (a privately generated random secret of at least 20 characters; a password manager can generate one).
 4. Deploy > New deployment > Web app. Execute as Me. Who has access: Anyone. Approve the permissions when prompted. Availability of this access option depends on the Google account's policies.
-5. Copy the deployment HTTPS URL ending in /exec. In the Academy parent Link configuration, the parent will enter this URL and the same private token, then opt in. The parent UI is not implemented yet.
+5. Copy the deployment HTTPS URL ending in /exec. In the Academy parent Link configuration, the parent will enter this URL and the same private token, then opt in. Open the parent area by holding the Academy wordmark for about 1.8 seconds and entering the parent PIN.
 6. After a submission, open the Weekly tab to confirm rows appear. Each Monday week key is prefixed with an apostrophe in the write so Google Sheets treats it as text.
 7. Disable the Academy integration and revoke the web app deployment if no longer needed.
 

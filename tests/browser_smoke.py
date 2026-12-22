@@ -8,6 +8,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 import ssl
+import json
+import os
 import subprocess
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright, expect
@@ -20,44 +22,178 @@ Thread(target=server.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{server.server_port}"
 START = datetime(2026, 12, 21, 8, tzinfo=timezone.utc)
 
+def setup_profile(page, setup=None):
+    page.locator('input[name="name"]').fill("Sample Player")
+    page.locator('input[name="pin"]').fill("1234")
+    if setup is not None:
+        page.locator('input[name="setup"]').set_input_files({"name": "fixture.json", "mimeType": "application/json", "buffer": json.dumps(setup).encode()})
+    page.get_by_role("button", name="Start training").click()
+    expect(page.get_by_text("Ready to train?")).to_be_visible()
+
+def press_logo(page):
+    box = page.locator("#logo").bounding_box()
+    page.mouse.move(box["x"]+box["width"]/2,box["y"]+box["height"]/2)
+    page.mouse.down()
+    page.clock.run_for(1850)
+    page.mouse.up()
+    expect(page.locator("#pin-form")).to_be_visible()
+
+def parent_access(page):
+    press_logo(page)
+    page.locator('#pin-form input[name="pin"]').fill("1234")
+    page.locator('#pin-form button[type="submit"]').click()
+    expect(page.get_by_text("Coach settings")).to_be_visible()
+
+FIXTURE={
+ "academySetup":1,
+ "routines":[
+  {"id":"wake","label":"Get ready for training","group":"Morning","stat":"PAC"},
+  {"id":"teeth","label":"Brush teeth","group":"Morning","stat":"DEF"},
+  {"id":"bag","label":"Pack school bag","group":"Morning","stat":"DEF","schoolOnly":True},
+  {"id":"homework","label":"Complete homework","group":"After school","stat":"VIS","schoolOnly":True},
+  {"id":"play","label":"Move and play","group":"After school","stat":"STA"},
+  {"id":"read","label":"Read a book","group":"Evening","stat":"IQ"}],
+ "events":[{"id":"club","label":"Example practice","time":"16:30","days":[1,2]}],
+ "school":{"daysOff":["2026-12-22"]},
+ "weather":{"town":"Example Town","latitude":10,"longitude":20},
+ "season":{"name":"Sample season","endDate":"2027-03-20"}
+}
+ENDPOINT="https://script.google.com/macros/s/fictional-test-only/exec"
+TOKEN="fixture-token-not-a-real-secret"
 def check_page(browser, width, height):
     page = browser.new_page(viewport={"width": width, "height": height}, timezone_id="UTC",
                             has_touch=True, device_scale_factor=1)
-    errors = []
+    errors,posts=[],[]
     page.on("pageerror", lambda exc: errors.append(str(exc)))
-    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(BASE+"/") else route.abort())
+    dates=[(START+timedelta(days=i)).strftime("%Y-%m-%d") for i in range(40)]
+    def route_request(route):
+        url=route.request.url
+        if url.startswith(BASE+"/"): route.continue_()
+        elif url.startswith("https://api.open-meteo.com/v1/forecast"):
+            route.fulfill(json={"daily":{"time":dates,"temperature_2m_min":[44]+[60]*39,"temperature_2m_max":[65]*40,
+              "precipitation_probability_max":[20,80]+[0]*38,"snowfall_sum":[0]*40,"weather_code":[3]*40}},headers={"Access-Control-Allow-Origin":"*"})
+        elif url.startswith("https://geocoding-api.open-meteo.com/v1/search"):
+            route.fulfill(json={"results":[{"name":"Example Town","latitude":10,"longitude":20}]},headers={"Access-Control-Allow-Origin":"*"})
+        elif url==ENDPOINT and route.request.method=="POST":
+            posts.append(json.loads(route.request.post_data));route.fulfill(status=200,body="ok",headers={"Access-Control-Allow-Origin":"*"})
+        else: route.abort()
+    page.route("**/*",route_request)
     page.clock.install(time=START)
     page.clock.pause_at(START + timedelta(seconds=1))
     page.goto(BASE+"/")
-    expect(page.get_by_text("Ready to train?")).to_be_visible()
-    expect(page.locator("details").nth(0)).to_have_attribute("open", "")
+    setup_profile(page,FIXTURE)
+    expect(page.get_by_text("Example practice",exact=False)).to_be_visible()
+    expect(page.get_by_text("Sample season",exact=True)).to_be_visible()
+    expect(page.locator("#drill-weather-jacket")).to_be_visible()
+    expect(page.get_by_text("ready for training",exact=False)).to_be_visible()
+    expect(page.locator("details[data-group]").nth(0)).to_have_attribute("open","")
+    page.locator('[data-tab="Homework"]').click()
+    expect(page.get_by_text("Unlocks on day 7.",exact=False)).to_be_visible()
+    page.locator('[data-tab="Today"]').click()
     page.locator("#drill-wake").check()
-    expect(page.locator("#drill-wake")).to_be_checked()
     page.reload()
     expect(page.locator("#drill-wake")).to_be_checked()
-    for idx in range(3):
-        details = page.locator("details").nth(idx)
-        if details.get_attribute("open") is None:
-            details.locator("summary").click()
-        for box in details.locator("input").all():
-            box.check()
-    expect(page.get_by_text("Training complete!", exact=False)).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "horizontal overflow"
-    page.screenshot(path=str(OUT/f"today-{width}x{height}.png"), full_page=True)
-    # Advance the clock and mark the following day as a school holiday.
-    page.evaluate("""() => {
-        const s=JSON.parse(localStorage.getItem('academy.v1'));
-        s.schoolDays['2026-12-22']=false;
-        localStorage.setItem('academy.v1',JSON.stringify(s));
-    }""")
-    page.reload()  # Load the externally injected fixture before the clock changes.
+    for group in ["Morning","After school","Evening"]:
+        details=page.locator(f'details[data-group="{group}"]')
+        if details.get_attribute("open") is None: details.locator("summary").click()
+        for checkbox in details.locator("input").all(): checkbox.check()
+    expect(page.get_by_text("Training complete!",exact=False)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.screenshot(path=str(OUT/f"today-{width}x{height}.png"),full_page=True)
+    # Parent settings are only available after the long press and correct PIN.
+    press_logo(page)
+    page.locator('#pin-form input[name="pin"]').fill("4321")
+    page.locator('#pin-form button[type="submit"]').click()
+    expect(page.get_by_text("Incorrect PIN.")).to_be_visible()
+    page.locator('#pin-form input[name="pin"]').fill("1234")
+    page.locator('#pin-form button[type="submit"]').click()
+    expect(page.get_by_text("Coach settings")).to_be_visible()
+    page.locator('[data-parent-tab="Schedule"]').click()
+    expect(page.get_by_text("Example practice")).to_be_visible()
+    page.locator('[data-parent-tab="Link"]').click()
+    page.locator('input[name="enabled"]').check()
+    page.locator('input[name="endpoint"]').fill(ENDPOINT)
+    page.locator('input[name="token"]').fill(TOKEN)
+    page.locator('form[data-parent-form="summary"] button[type="submit"]').click()
+    expect(page.get_by_text("Saved on this device.")).to_be_visible()
+    page.locator('[data-action="send"]').click()
+    expect(page.get_by_text("Submitted. Check the Sheet to confirm.")).to_be_visible()
+    assert len(posts)==1 and set(posts[0])=={"academySummary","sentOn","weeks","token"}
+    assert set(posts[0]["weeks"][0])=={"week","wins","daysRecorded","drillsCompleted","drillsApplicable","restDays","matchWon"}
+    assert posts[0]["token"]==TOKEN and "Sample Player" not in json.dumps(posts[0])
+    page.locator('[data-action="send"]').click()
+    expect(page.get_by_text("Already attempted today.")).to_be_visible()
+    assert len(posts)==1
+    page.locator('[data-action="exit"]').click()
     page.clock.fast_forward(24*60*60*1000)
-    assert page.evaluate("new Date().toISOString().slice(0,10)") == "2026-12-22"
     page.reload()
+    expect(page.get_by_text("No school today")).to_be_visible()
     expect(page.locator("#drill-bag")).to_have_count(0)
     expect(page.locator("#drill-homework")).to_have_count(0)
     expect(page.locator("#drill-wake")).not_to_be_checked()
-    assert not errors, errors
+    expect(page.locator("#drill-weather-jacket")).to_be_visible()
+    expect(page.get_by_text("Bring a raincoat.",exact=False)).to_be_visible()
+    # Jump to day 28 with the clock still under Playwright control.
+    page.clock.fast_forward(27*24*60*60*1000)
+    page.reload()
+    for title in ["Homework Helper","Focus Timer and Team Talk","Plan Ahead"]:
+        expect(page.locator("#modal h2")).to_have_text(title)
+        assert page.locator("dialog[open]").count()==1
+        page.locator("#modal [data-continue]").click()
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    page.locator('[data-tab="Homework"]').click()
+    page.locator('input[name="title"]').fill("Sample task")
+    page.locator('select[name="template"]').select_option("homework")
+    page.locator("#task-form button[type=submit]").click()
+    for checkbox in page.locator('input[data-step]').all(): checkbox.check()
+    expect(page.get_by_text("Homework drill complete.")).to_be_visible()
+    page.locator('[data-minutes="10"]').click()
+    page.locator('[data-timer="start"]').click()
+    page.clock.fast_forward(10*60*1000)
+    expect(page.locator('#timer-label')).to_have_text("TIME!")
+    page.locator('[data-timer="extend"]').click()
+    expect(page.locator('#timer-label')).to_have_text("5:00")
+    page.locator('[data-timer="finish"]').click()
+    page.locator('[data-tab="Today"]').click()
+    page.locator('details[data-group="After school"] summary').click()
+    expect(page.locator("#drill-homework")).to_be_checked()
+    page.locator('[data-tab="Hero"]').click()
+    page.locator('[data-style="sharp"]').click()
+    expect(page.locator("#hair")).to_have_value("Wild")
+    expect(page.locator("#hair option",has_text="Surge · Win 3 matches")).to_have_attribute("disabled","")
+    page.locator('[data-builder-group="Face and hair"] summary').click()
+    page.locator("#eyeStyle").select_option("Gentle")
+    page.locator("#mouth").select_option("Grin")
+    page.locator('[data-style="classic"]').click()
+    expect(page.locator("#hair")).to_have_value("Mop")
+    expect(page.locator("#eyeStyle")).to_have_value("Gentle")
+    expect(page.locator("#mouth")).to_have_value("Grin")
+    page.locator('[data-draw="open"]').click()
+    canvas=page.locator("#drawing-pad")
+    expect(canvas).to_be_visible()
+    box=canvas.bounding_box()
+    page.mouse.move(box["x"]+40,box["y"]+40)
+    page.mouse.down()
+    page.mouse.move(box["x"]+100,box["y"]+110,steps=8)
+    page.mouse.up()
+    page.locator('[data-use]').click()
+    expect(page.locator(".hero-card img.drawing-avatar")).to_be_visible()
+    page.reload()
+    page.locator('[data-tab="Hero"]').click()
+    expect(page.locator(".hero-card img.drawing-avatar")).to_be_visible()
+    page.locator('[data-draw="switch"]').click()
+    for theme in ["Academy","Dojo Village","Cyber City","Sky Isles","Star Forge"]:
+        page.locator(f'[data-theme="{theme}"]').click()
+        page.locator('[data-tab="Today"]').click()
+        page.wait_for_function("() => {const img=document.querySelector('.hero-banner img');return img.complete && img.naturalWidth===1440}")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator('[data-tab="Hero"]').click()
+    for tab in ["Today","Homework","Hero","Match"]:
+        page.locator(f'[data-tab="{tab}"]').click()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),tab
+        page.screenshot(path=str(OUT/f"production-{tab.lower()}-{width}x{height}.png"),full_page=False)
+    assert not errors,errors
+    print(f"PASS: production {width}x{height}, setup and schedule, school holiday, cold/rain jacket, PIN, summary keys, queued unlocks, homework/timer, drawing/persistence, all themes and four tabs")
     page.goto(BASE+"/review/")
     expect(page.locator(".sample")).to_have_count(62)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "review overflow"
@@ -166,7 +302,7 @@ def check_offline(browser):
             page.clock.install(time=START)
             page.clock.pause_at(START+timedelta(seconds=1))
             page.goto(f"https://localhost:{secure.server_port}/")
-            expect(page.get_by_text("Ready to train?")).to_be_visible()
+            setup_profile(page)
             page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=30000)
             page.locator("#drill-wake").check()
             context.set_offline(True)
@@ -188,7 +324,7 @@ def check_offline(browser):
 
 try:
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(args=["--ignore-certificate-errors"])
+        browser = playwright.chromium.launch(args=["--ignore-certificate-errors"], **({"executable_path": os.environ["CHROMIUM_EXECUTABLE"]} if os.environ.get("CHROMIUM_EXECUTABLE") else {}))
         for size in [(820,1180), (1180,820)]:
             check_page(browser, *size)
         check_offline(browser)

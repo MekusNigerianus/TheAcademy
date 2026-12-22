@@ -4,7 +4,7 @@ A deliberately non-addictive soccer and manga inspired habit-building app for ch
 
 ## Current status
 
-Development prototype, not a release. The Today routine UI and an isolated SVG artwork review are available. Scoring, mastery, weekly match records, stage unlock queue, homework task logic, focus timer, schedule/calendar, setup imports, weather, parent PIN/backup and summary modules have regression coverage. The full child and parent screens, production artwork and environment integration, calendar-feed retrieval and full acceptance tests remain outstanding. The five environment studies and local OFL fonts are available in the isolated review.
+Integrated review candidate, not a release. The approved four-tab child layout, SVG renderer and five local painted environments are connected to persistent routines, homework, focus, progress, a drawing pad and parent settings. The isolated design review remains at /review/. Verify the current branch CI and obtain final release approval before merging into main. Live device and Apps Script delivery remain parent-side checks.
 
 ## Run locally
 
@@ -19,7 +19,7 @@ python -m playwright install chromium
 python tests/browser_smoke.py
 ```
 
-The browser test produces screenshots in `test-results/`; it tests both iPad viewports and a disposable HTTPS server for the offline shell. The GitHub Actions workflow runs the regression suite and browser smoke tests. Full feature acceptance requires later browser tests after UI integration.
+The browser test produces screenshots in `test-results/`; it tests both iPad viewports and a disposable HTTPS server for the offline shell. The GitHub Actions workflow runs the regression suite and browser smoke tests. The browser suite includes the integrated app, mocked weather and summary requests, first-run setup, PIN gate, staged tools, drawing and persistence, artwork review, both iPad viewports and HTTPS offline behavior.
 
 ## Privacy
 
@@ -27,16 +27,16 @@ All app state is designed to remain in localStorage under `academy.v1`. A parent
 
 Only generic source and fictional test data belong here. Do not commit private family setup files, child details, PINs, backups, calendar-feed URLs, summary deployment URLs or credentials.
 
-The local setup importer accepts an allowlisted JSON object with `academySetup: 1` and optional `routines`, `events`, `school`, `weather`, and `season` keys. It cannot inject XP, identity, PIN or arbitrary progress. Create the actual family setup privately, not in this repository. The first-run and parent UI must be connected before the family can use the importer in the app.
+The local setup importer accepts an allowlisted JSON object with `academySetup: 1` and optional `routines`, `events`, `school`, `weather`, and `season` keys. It cannot inject XP, identity, PIN or arbitrary progress. Create the actual family setup privately, not in this repository. The first-run screen accepts the file; the parent Data tab can import it later. The School calendar tab supports manual dates and a direct, CORS-enabled HTTPS iCalendar feed with parent-reviewed all-day closure suggestions. Timed and recurring closures must be added manually.
 
-The optional [weekly-summary integration](integrations/README.md) sends aggregate counts only and requires explicit parent opt-in, a private token and a Google Sheet. No account or paid service is required for the app itself. Weather will use Open-Meteo when a parent chooses a town or device location. No analytics or ads.
+The optional [weekly-summary integration](integrations/README.md) sends aggregate counts only and requires explicit parent opt-in, a private token and a Google Sheet. No account or paid service is required for the app itself. Weather uses Open-Meteo when a parent chooses a town or device location. No analytics or ads.
 
 ## GitHub Pages and iPad install (after release sign-off)
 
 1. In GitHub repository Settings > Pages, choose Deploy from a branch, main, /(root).
 2. Wait for Pages to publish and verify the HTTPS URL. The service worker is registered only on HTTPS. The manifest uses relative paths so it works under a repository subpath.
 3. On the iPad, open the Pages app URL in Safari. Choose Share > Add to Home Screen.
-4. Open the installed app, complete first-run setup, and import the private family setup file when the feature is available.
+4. Open the installed app, complete first-run setup, and import the private family setup file.
 5. Verify offline use, local persistence, and optional parent integrations on the actual device.
 
 The presence of a manifest and cached app shell does not establish deployment or full release readiness. Artwork, settings and all required acceptance cases must be approved and verified before release.
