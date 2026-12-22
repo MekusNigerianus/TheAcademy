@@ -10,6 +10,7 @@ from threading import Thread
 import ssl
 import json
 import os
+import traceback
 import subprocess
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright, expect
@@ -109,7 +110,7 @@ def check_page(browser, width, height):
     page.locator('#pin-form button[type="submit"]').click()
     expect(page.get_by_text("Coach settings")).to_be_visible()
     page.locator('[data-parent-tab="Schedule"]').click()
-    expect(page.get_by_text("Example practice")).to_be_visible()
+    expect(page.locator("#modal").get_by_text("Example practice",exact=True)).to_be_visible()
     page.locator('[data-parent-tab="Link"]').click()
     page.locator('input[name="enabled"]').check()
     page.locator('input[name="endpoint"]').fill(ENDPOINT)
@@ -325,9 +326,17 @@ def check_offline(browser):
 try:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(args=["--ignore-certificate-errors"], **({"executable_path": os.environ["CHROMIUM_EXECUTABLE"]} if os.environ.get("CHROMIUM_EXECUTABLE") else {}))
+        failures=[]
         for size in [(820,1180), (1180,820)]:
-            check_page(browser, *size)
-        check_offline(browser)
+            try: check_page(browser, *size)
+            except Exception as exc:
+                failures.append(f"{size}: {exc}")
+                traceback.print_exc()
+        try: check_offline(browser)
+        except Exception as exc:
+            failures.append(f"offline: {exc}")
+            traceback.print_exc()
         browser.close()
+        if failures: raise AssertionError("\n".join(failures))
 finally:
     server.shutdown()

@@ -24,3 +24,11 @@ test('UI escapes private labels and accepts only bounded PNG avatar data',()=>{
  assert.equal(validAvatarDrawing('data:image/png;base64,AAAA'),true);
  assert.equal(timeLabel('16:30'),'4:30 PM');
 });
+import {calendarExport} from '../calendar-export.mjs';
+test('private calendar export excludes holidays for school-only activities, escapes labels and adds reminders',()=>{
+ const s={...fresh(),events:[{id:'a',label:'Practice, review',days:[1,2],time:'16:30',schoolOnly:true},{id:'b',label:'Read',days:[2],time:'19:00'}],school:{daysOff:['2026-12-22']}};
+ const ics=calendarExport(s,'2026-12-21',2);
+ assert.match(ics,/DTSTART:20261221T163000/);assert.doesNotMatch(ics,/20261222T163000/);assert.match(ics,/20261222T190000/);
+ assert.match(ics,/SUMMARY:Practice\\, review/);assert.match(ics,/TRIGGER:-PT10M/);
+ assert.equal((ics.match(/BEGIN:VEVENT/g)||[]).length,2);
+});

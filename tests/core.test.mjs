@@ -10,7 +10,8 @@ test('mastery requires time, applicability and consistency',()=>{const h=Array.f
 test('stage boundaries',()=>{assert.deepEqual([0,6,7,13,14,27,28].map(d=>stage(d)),[1,1,2,2,3,3,4])});
 test('weather boundaries',()=>{assert.equal(jacketRequired({lowF:50,rainChance:49}),false);assert.equal(jacketRequired({lowF:49,rainChance:0}),true);assert.equal(jacketRequired({lowF:60,rainChance:50}),true);assert.equal(jacketRequired({snow:true}),true)});
 test('XP is not farmable by toggling',()=>{let s=fresh();for(let i=0;i<9;i++)s=toggle(s,monday,'wake');assert.equal(s.xp.PAC,5);assert.equal(progress(s,monday).done,1);assert.equal(progress(s,'2026-12-22').done,0)});
-test('school holiday and weekend exclusions',()=>{const s=fresh();s.schoolDays[monday]=false;assert.equal(applicable(s,monday).length,5);assert.equal(applicable(s,'2026-12-20').length,5);assert.equal(toggle(s,monday,'bag'),s)});
+test('school holiday and weekend exclusions',()=>{const s=fresh();s.schoolDays[monday]=false;assert.equal(applicable(s,monday).length,6);assert.equal(applicable(s,'2026-12-20').length,6);assert.equal(toggle(s,monday,'bag'),s)});
 test('persistence round trip',()=>{const m=new Map();const storage={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)};const s=toggle(fresh(),monday,'wake');save(s,storage);assert.deepEqual(load(storage),s)});
 test('mastered drill earns no XP',()=>{const s=fresh();s.mastered.wake=true;assert.equal(toggle(s,monday,'wake').xp.PAC,0);assert.equal(drillXP({focus:true}),10)});
 test('local date formatting',()=>assert.equal(dateKey(new Date(2026,0,2,12)),'2026-01-02'));
+

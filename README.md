@@ -23,11 +23,11 @@ The browser test produces screenshots in `test-results/`; it tests both iPad vie
 
 ## Privacy
 
-All app state is designed to remain in localStorage under `academy.v1`. A parent PIN is a casual local gate, not encryption. Do not treat it as a security boundary against someone with device or browser developer access.
+All app state is designed to remain in localStorage under `academy.v1`. The generic evening routine includes putting screens away, not monitoring or blocking other apps. A parent PIN is a casual local gate, not encryption. Do not treat it as a security boundary against someone with device or browser developer access.
 
 Only generic source and fictional test data belong here. Do not commit private family setup files, child details, PINs, backups, calendar-feed URLs, summary deployment URLs or credentials.
 
-The local setup importer accepts an allowlisted JSON object with `academySetup: 1` and optional `routines`, `events`, `school`, `weather`, and `season` keys. It cannot inject XP, identity, PIN or arbitrary progress. Create the actual family setup privately, not in this repository. The first-run screen accepts the file; the parent Data tab can import it later. The School calendar tab supports manual dates and a direct, CORS-enabled HTTPS iCalendar feed with parent-reviewed all-day closure suggestions. Timed and recurring closures must be added manually.
+The local setup importer accepts an allowlisted JSON object with `academySetup: 1` and optional `routines`, `events`, `school`, `weather`, and `season` keys. It cannot inject XP, identity, PIN or arbitrary progress. Create the actual family setup privately, not in this repository. The first-run screen accepts the file; the parent Data tab can import it later. The School calendar tab supports manual dates and a direct, CORS-enabled HTTPS iCalendar feed with parent-reviewed all-day closure suggestions. Timed and recurring closures must be added manually. The parent Schedule tab can export the next 90 days as an offline .ics file with optional calendar app reminders, excluding known non-school days for school-only activities. Import once into the intended private Google Calendar; if the Apple Watch follows that calendar, check its notification settings. No Google sign-in or automatic calendar write is required.
 
 The optional [weekly-summary integration](integrations/README.md) sends aggregate counts only and requires explicit parent opt-in, a private token and a Google Sheet. No account or paid service is required for the app itself. Weather uses Open-Meteo when a parent chooses a town or device location. No analytics or ads.
 

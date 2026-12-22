@@ -13,7 +13,8 @@ export const defaults=[
 {id:'homework',label:'Complete homework',group:'After school',stat:'VIS',schoolOnly:true},
 {id:'play',label:'Move and play',group:'After school',stat:'STA'},
 {id:'read',label:'Read a book',group:'Evening',stat:'IQ'},
-{id:'ready',label:'Prepare for tomorrow',group:'Evening',stat:'PAC'}];
+{id:'ready',label:'Prepare for tomorrow',group:'Evening',stat:'PAC'},
+{id:'screens-off',label:'Put screens away',group:'Evening',stat:'DEF'}];
 export function dateKey(d=new Date()){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 export function fresh(){return {version:1,name:'Player',started:dateKey(),routines:structuredClone(defaults),xp:Object.fromEntries(STATS.map(s=>[s,0])),days:{},mastered:{},schoolDays:{}}}
 export function load(storage=localStorage){const raw=storage.getItem(KEY);if(!raw)return fresh();const s=JSON.parse(raw);if(s.version!==1||!Array.isArray(s.routines)||!s.days||!s.xp)throw Error('Invalid saved data');return s}

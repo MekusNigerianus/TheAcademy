@@ -75,7 +75,10 @@ export function applySetup(s,input,today){
   assert(!next.school.firstDay||!next.school.lastDay||next.school.firstDay<=next.school.lastDay,'First school day must precede last day.');
   if(has(config.school,'feedUrl'))delete next.school.feedDaysOff;
  }
- if(config.weather)next.weather={...next.weather,...config.weather};
+ if(config.weather){
+ const old=next.weather;next.weather={...old,...config.weather};
+ if(old?.latitude!==next.weather.latitude||old?.longitude!==next.weather.longitude)delete next.weather.today;
+ }
  if(config.season){next.season={...next.season,...config.season};if(has(config.season,'stageOverride'))next.stageOverride=config.season.stageOverride}
  // A setup imported before today's training begins can refresh today's
  // snapshot. Never alter a snapshot with recorded completions/awards.
