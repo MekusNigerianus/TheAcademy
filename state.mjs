@@ -32,3 +32,18 @@ export function awardMastery(s,today){
   for(const r of eligible){next.mastered[r.id]=true;next.xp[r.stat]+=MASTERY_BONUS;}
   return next;
 }
+
+ // Fill gaps only when a prior snapshot establishes the routine schedule.
+export function advanceDay(s,today){
+  const last=Object.keys(s.days).filter(d=>d<today&&Array.isArray(s.days[d].drills)).sort().at(-1);
+  let next=s;
+  if(last){
+    for(let d=shiftDate(last,1);d<today;d=shiftDate(d,1)){
+      if(!next.days[d]){
+        if(next===s)next=structuredClone(s);
+        next.days[d]={done:{},awarded:{},drills:structuredClone(applicable(next,d))};
+      }
+    }
+  }
+  return beginDay(awardMastery(next,today),today);
+}
