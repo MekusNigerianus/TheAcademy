@@ -1,0 +1,17 @@
+import {STATS,dayWon,drillXP,overall} from './engine.mjs';
+export const KEY='academy.v1';
+export const defaults=[
+{id:'wake',label:'Get up and make bed',group:'Morning',stat:'PAC'},
+{id:'teeth',label:'Brush teeth',group:'Morning',stat:'DEF'},
+{id:'bag',label:'Pack school bag',group:'Morning',stat:'DEF',schoolOnly:true},
+{id:'homework',label:'Complete homework',group:'After school',stat:'VIS',schoolOnly:true},
+{id:'play',label:'Move and play',group:'After school',stat:'STA'},
+{id:'read',label:'Read a book',group:'Evening',stat:'IQ'},
+{id:'ready',label:'Prepare for tomorrow',group:'Evening',stat:'PAC'}];
+export function dateKey(d=new Date()){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+export function fresh(){return {version:1,name:'Player',started:dateKey(),routines:structuredClone(defaults),xp:Object.fromEntries(STATS.map(s=>[s,0])),days:{},mastered:{},schoolDays:{}}}
+export function load(storage=localStorage){const raw=storage.getItem(KEY);if(!raw)return fresh();const s=JSON.parse(raw);if(s.version!==1||!Array.isArray(s.routines)||!s.days||!s.xp)throw Error('Invalid saved data');return s}
+export function save(s,storage=localStorage){storage.setItem(KEY,JSON.stringify(s))}
+export function applicable(s,date){return s.routines.filter(r=>!r.schoolOnly|| (s.schoolDays[date]?? ![0,6].includes(new Date(date+'T12:00:00').getDay())))}
+export function progress(s,date){const drills=applicable(s,date),day=s.days[date]??{done:{}};const done=drills.filter(r=>day.done[r.id]).length;return {done,total:drills.length,won:dayWon(done,drills.length),ovr:Math.round(overall(s.xp))}}
+export function toggle(s,date,id){const r=applicable(s,date).find(r=>r.id===id);if(!r)return s;const next=structuredClone(s);const day=next.days[date]??={done:{},awarded:{}};day.done[id]=!day.done[id];if(day.done[id]&&!day.awarded[id]){next.xp[r.stat]+=drillXP({mastered:!!next.mastered[id]});day.awarded[id]=true}return next}
