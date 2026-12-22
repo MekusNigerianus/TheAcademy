@@ -10,12 +10,14 @@ export function masteryWindow(days, end, id) {
   const applicable = records.filter(d => d.drills.some(r => r.id === id));
   return applicable.length >= 12 && applicable.filter(d => d.done?.[id]).length / applicable.length >= .85;
 }
-export function closedWeek(days, monday, today) {
+export function closedWeek(days, monday, today, firstEligible = monday) {
   const dates = Array.from({length:7}, (_, i) => shiftDate(monday,i));
   if (today <= dates[6]) return null;
-  const won = dates.filter(date => {
+  const eligible = dates.filter(date => date >= firstEligible);
+  const won = eligible.filter(date => {
     const d = days[date];
     return d?.drills?.length > 0 && d.drills.filter(r => d.done?.[r.id]).length / d.drills.length >= .7;
   });
-  return {wins:won.length, won:won.length >= 4, rest:dates.filter(date => !won.includes(date)).slice(0,2)};
+  return {wins:won.length, won:won.length >= 4, rest:eligible.filter(date => !won.includes(date)).slice(0,2)};
 }
+

@@ -1,5 +1,6 @@
 import {STATS,dayWon,drillXP,overall,MASTERY_BONUS} from './engine.mjs';
 import {masteryWindow,shiftDate} from './progression.mjs';
+import {reconcileMatches} from './matches.mjs';
 export const KEY='academy.v1';
 export const defaults=[
 {id:'wake',label:'Get up and make bed',group:'Morning',stat:'PAC'},
@@ -46,5 +47,6 @@ export function advanceDay(s,today){
       }
     }
   }
-  return beginDay(awardMastery(next,today),today);
+  return reconcileMatches(beginDay(awardMastery(next,today),today),today);
 }
+

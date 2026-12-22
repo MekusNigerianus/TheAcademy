@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Academy SVG review</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f4eddf;color:#252735;font:16px system-ui,sans-serif}header{background:#24384a;color:#fff8e9;padding:18px 24px}h1{margin:0;font-size:30px;font-weight:900;font-style:italic}p{margin:6px 0}main{max-width:1350px;margin:auto;padding:20px}h2{text-transform:uppercase;font-size:25px;letter-spacing:1px;border-bottom:3px solid #b96d44;padding-bottom:9px}h3{font-size:18px}section{margin-bottom:36px}.samples{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.sample{background:#fffaf0;border:2px solid #282b38;border-radius:12px;box-shadow:3px 3px #282b38;overflow:hidden;text-align:center;break-inside:avoid}.sample svg{width:100%;display:block}.sample b{display:block;padding:7px 2px;font-size:14px}@media(max-width:900px){.samples{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:500px){.samples{grid-template-columns:repeat(2,minmax(0,1fr))}}@media print{header{background:#fff;color:#222}.sample{box-shadow:none}}
+</style></head><body><header><h1>ACADEMY · SVG ART STUDY</h1><p>Original vectors · Review only · Not the released artwork</p></header><main id="sheet"></main><script type="module">
+import {HAIR,renderHero} from './hero.mjs';
+const main=document.querySelector('#sheet'),params=new URLSearchParams(location.search),mode=params.get('mode')??'both';
+for(const [style,hairs] of Object.entries(HAIR)){
+ if(params.has('style')&&params.get('style')!==style)continue;
+ const section=document.createElement('section');section.innerHTML='<h2>'+style+' · '+hairs.length+' hairstyles</h2>';
+ for(const gear of [false,true]){if(mode==='fit'&&!gear||mode==='plain'&&gear)continue;
+ const title=document.createElement('h3');title.textContent=gear?'Accessory fit: hat, glasses, scarf and robe':'Hair silhouettes';section.append(title);
+ const grid=document.createElement('div');grid.className='samples';for(const [i,hair] of hairs.entries()){const cell=document.createElement('div');cell.className='sample';cell.innerHTML=renderHero({style,hair,gear,id:style+'-'+i+'-'+Number(gear)})+'<b>'+hair+'</b>';grid.append(cell)}section.append(grid)}
+ main.append(section)}
+</script></body></html>
