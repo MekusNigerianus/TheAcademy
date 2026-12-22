@@ -60,6 +60,57 @@ def capture_chapter(page, filename):
       .every(t => !t.hasAttribute('textLength') && t.getComputedTextLength() <= Number(t.dataset.fitWidth))"""), "Manga caption overflow or stretched glyphs"
     page.locator(".chronicle-art").screenshot(path=str(OUT/filename),style="#tabs { visibility: hidden !important; }")
 
+def open_builder_group(page, name):
+    group=page.locator(f'details[data-builder-group="{name}"]')
+    if group.get_attribute("open") is None: group.locator("summary").click()
+
+
+def check_accessory_builder(page, width, height):
+    # Real production controls and shared SVG, not the isolated visual preview.
+    page.locator('[data-outfit="wizard"]').click()
+    open_builder_group(page,"Wizard accessories")
+    page.locator('[data-avatar="hat"]').check()
+    page.locator('#scarf').select_option('Tide')
+    page.locator('#robe').select_option('Forest')
+    open_builder_group(page,"Face and hair")
+    page.locator('#glasses').select_option('Square')
+    page.locator('[data-avatar="headband"]').check()
+    card=page.locator('.hero-card svg')
+    for style,hair in [('soft','Twists'),('sharp','Locs'),('classic','Cornrows')]:
+        page.locator(f'[data-style="{style}"]').click()
+        page.locator('#hair').select_option(hair)
+        for part in ['scarf','hat','glasses','robe']:
+            expect(card.locator(f'[data-accessory="{part}"]')).to_be_visible()
+        expect(card.locator('[data-fabric="stat-hero-scarf-knot"]')).to_have_count(1)
+        expect(card.locator('g[clip-path="url(#stat-hero-hatclip)"]')).to_have_count(2)
+        page.locator('[data-avatar="hat"]').uncheck()
+        expect(card.locator('[data-accessory="hat"]')).to_have_count(0)
+        expect(card.locator('g[clip-path="url(#stat-hero-hatclip)"]')).to_have_count(0)
+        page.locator('[data-avatar="hat"]').check()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        card.screenshot(path=str(OUT/f"accessory-{style}-{width}x{height}.png"))
+    for palette in ['Ember','Dusk','Spring','Rose','Tide']:
+        page.locator('#scarf').select_option(palette)
+        expect(card.locator('[data-accessory="scarf"]')).to_be_visible()
+    page.reload()
+    page.locator('[data-tab="Hero"]').click()
+    expect(card).to_have_attribute('aria-label','classic hero, Cornrows, wizard outfit, hat, glasses, scarf')
+    page.evaluate("window.scrollTo(0,0)")
+    page.screenshot(path=str(OUT/f"production-accessory-builder-{width}x{height}.png"))
+    page.locator('[data-tab="Today"]').click()
+    expect(page.locator('.banner-hero [data-accessory="scarf"]')).to_be_visible()
+    page.locator('[data-tab="Hero"]').click()
+    page.locator('[data-outfit="soccer"]').click()
+    expect(card.locator('[data-accessory="scarf"], [data-accessory="hat"], [data-accessory="robe"]')).to_have_count(0)
+    expect(card.locator('text')).to_have_text('7')
+    # Restore the pre-check cosmetic selection for the rest of the suite.
+    page.locator('#hair').select_option('Mop')
+    open_builder_group(page,"Face and hair")
+    page.locator('#glasses').select_option('none')
+    page.locator('[data-avatar="headband"]').uncheck()
+    print(f"PASS: {width}x{height} actual wizard accessory controls, all styles/palettes, hat clipping, persistence, Today avatar and soccer kit")
+
+
 FIXTURE={
  "academySetup":1,
  "routines":[
@@ -201,6 +252,7 @@ def check_page(browser, width, height):
     page.locator('[data-tab="Hero"]').click()
     expect(page.locator(".hero-card img.drawing-avatar")).to_be_visible()
     page.locator('[data-draw="switch"]').click()
+    check_accessory_builder(page,width,height)
     for theme in ["Academy","Dojo Village","Cyber City","Sky Isles","Star Forge"]:
         page.locator(f'[data-theme="{theme}"]').click()
         page.locator('[data-tab="Today"]').click()
@@ -361,6 +413,9 @@ def check_manga_story(browser, width, height):
     expect(art.locator(":scope > desc")).to_contain_text("4 days won, versus 3 last week")
     expect(art.locator('svg[aria-label*="wizard outfit"]').first).to_be_visible()
     expect(art.locator('svg[aria-label*="soccer outfit"]')).to_have_count(1)
+    expect(art.locator('svg[aria-label*="wizard outfit"] [data-accessory="scarf"]')).to_have_count(3)
+    expect(art.locator('svg[aria-label*="wizard outfit"] [data-accessory="hat"]')).to_have_count(3)
+    expect(art.locator('svg[aria-label*="soccer outfit"] [data-accessory="scarf"]')).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.wait_for_function("""async () => {
       const img=document.querySelector('.chronicle-art image');
@@ -401,18 +456,30 @@ def check_offline(browser):
             setup_profile(page)
             page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=30000)
             page.locator("#drill-wake").check()
+            page.locator('[data-tab="Hero"]').click()
+            page.locator('[data-outfit="wizard"]').click()
+            open_builder_group(page,"Wizard accessories")
+            page.locator('[data-avatar="hat"]').check()
+            page.locator('#scarf').select_option('Tide')
+            page.locator('#robe').select_option('Forest')
+            page.locator('[data-tab="Today"]').click()
             context.set_offline(True)
             page.reload()
             expect(page.locator("#drill-wake")).to_be_checked()
             page.locator("#drill-teeth").check()
             expect(page.locator("#drill-teeth")).to_be_checked()
             assert page.evaluate("""async () => {
-              for (const file of ["fonts/Bangers-Regular.ttf", "fonts/Nunito-Variable.ttf", "fonts/fonts.css", "art/environments.mjs", "art/environments/academy.webp", "art/environments/dojo-village.webp", "art/environments/cyber-city.webp", "art/environments/sky-isles.webp", "art/environments/star-forge.webp"]) {
+              for (const file of ["fonts/Bangers-Regular.ttf", "fonts/Nunito-Variable.ttf", "fonts/fonts.css", "art/environments.mjs", "review/accessory-art.mjs", "art/environments/academy.webp", "art/environments/dojo-village.webp", "art/environments/cyber-city.webp", "art/environments/sky-isles.webp", "art/environments/star-forge.webp"]) {
                 if (!(await fetch(file)).ok) return false;
               }
               return true;
             }"""), "local fonts or environment paintings were not cached"
             page.screenshot(path=str(OUT/"today-offline.png"), full_page=True)
+            page.locator('[data-tab="Hero"]').click()
+            expect(page.locator('.hero-card [data-accessory="scarf"]')).to_be_visible()
+            expect(page.locator('.hero-card [data-accessory="hat"]')).to_be_visible()
+            page.locator('.hero-card svg').screenshot(path=str(OUT/"accessory-offline.png"))
+            page.locator('[data-tab="Today"]').click()
             page.clock.fast_forward(7*24*60*60*1000)
             page.reload()
             expect(page.locator("#modal h2")).to_have_text("Homework Helper")

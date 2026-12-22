@@ -73,7 +73,11 @@ export function fullBodyArt({id,style,skin,kit,pattern,number,outfit,robeOn,robe
    const left='M70 157L39 160L20 169L30 214Q39 273 31 343L17 585Q41 596 67 587L71 376L67 310L74 225L80 175Z';
    const right='M122 157L152 160L170 169L161 214Q151 273 159 343L175 585Q151 596 125 587L121 376L125 310L118 225L112 175Z';
    art+=p(left,robeFill,ink,w)+p(right,robeFill,ink,w);
-   art+=line('M71 165L61 229L54 342L42 575M121 165L131 229L138 342L150 575',blend(robeFill,'#d4c8df',.46),2.3);
+   const lapelLight=blend(robeFill,'#d4c8df',classic?.22:.28),lapelShadow=blend(robeFill,'#252633',.25);
+   const coatDetail=(side,shape,detail)=>`<defs><clipPath id="${id}-coat-${side}">${p(shape,'white')}</clipPath></defs><g clip-path="url(#${id}-coat-${side})">${detail}</g>`;
+   art+=coatDetail('left',left,p('M67 157L48 169L54 183L48 193L59 219L57 252L69 232L80 175Z',lapelShadow)+p('M69 157L56 175L60 189L52 179L48 171L64 157Z',lapelLight));
+   art+=coatDetail('right',right,p('M125 157L144 169L138 183L144 193L133 219L135 252L123 232L112 175Z',lapelShadow)+p('M123 157L136 175L132 189L140 179L144 171L128 157Z',lapelLight));
+   art+=line('M67 202L61 229L54 342L42 575M125 202L131 229L138 342L150 575',blend(robeFill,'#d4c8df',.38),2.1);
    if(!classic)art+=line('M37 357Q31 474 29 572M155 357Q162 474 163 572',blend(robeFill,'#252633',.46),1.9);
   }
  }
