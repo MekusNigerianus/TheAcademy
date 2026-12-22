@@ -70,6 +70,8 @@ def check_page(browser, width, height):
     page.screenshot(path=str(OUT/f"svg-review-{width}x{height}.png"), full_page=True)
     page.goto(BASE+"/review/environments.html")
     expect(page.locator("figure")).to_have_count(5)
+    page.wait_for_function("""() => [...document.querySelectorAll('figure img')].every(img => img.complete && img.naturalWidth===1440 && img.naturalHeight===810)""")
+    assert page.locator("figure img").count() == 5
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "environment review overflow"
     assert not errors, errors
     page.screenshot(path=str(OUT/f"environment-review-{width}x{height}.png"), full_page=True)
@@ -81,6 +83,17 @@ def check_page(browser, width, height):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{tab} preview overflow"
         assert not errors, errors
         page.screenshot(path=str(OUT/f"preview-{tab.lower()}-{width}x{height}.png"), full_page=False)
+    # All five painted themes must actually load from the repository and keep
+    # a separately rendered, unwarped SVG character in the Today banner.
+    for theme in ["Academy","Dojo Village","Cyber City","Sky Isles","Star Forge"]:
+        page.locator('nav button[data-tab="Hero"]').click()
+        page.locator(f'[data-theme="{theme}"]').click()
+        page.locator('nav button[data-tab="Today"]').click()
+        page.wait_for_function("""() => {const img=document.querySelector('.hero-banner img');return img.complete && img.naturalWidth===1440 && img.naturalHeight===810}""")
+        expect(page.locator('.hero-banner .banner-hero svg')).to_have_count(1)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), theme
+        assert page.locator('.hero-banner img').evaluate("(img) => getComputedStyle(img).objectFit")=="cover"
+        page.screenshot(path=str(OUT/f"hybrid-{theme.lower().replace(' ','-')}-{width}x{height}.png"), full_page=False)
     page.locator('nav button[data-tab="Homework"]').click()
     for checkbox in page.locator('input[data-step]').all():
         checkbox.check()
@@ -157,14 +170,14 @@ def check_offline(browser):
             page.locator("#drill-teeth").check()
             expect(page.locator("#drill-teeth")).to_be_checked()
             assert page.evaluate("""async () => {
-              for (const file of ["fonts/Bangers-Regular.ttf", "fonts/Nunito-Variable.ttf", "fonts/fonts.css"]) {
+              for (const file of ["fonts/Bangers-Regular.ttf", "fonts/Nunito-Variable.ttf", "fonts/fonts.css", "art/environments.mjs", "art/environments/academy.webp", "art/environments/dojo-village.webp", "art/environments/cyber-city.webp", "art/environments/sky-isles.webp", "art/environments/star-forge.webp"]) {
                 if (!(await fetch(file)).ok) return false;
               }
               return true;
-            }"""), "local fonts were not cached"
+            }"""), "local fonts or environment paintings were not cached"
             page.screenshot(path=str(OUT/"today-offline.png"), full_page=True)
             context.close()
-            print("PASS: HTTPS service worker installation, offline reload, local fonts and local routine completion")
+            print("PASS: HTTPS service worker installation, offline reload, local fonts, all five paintings and local routine completion")
         finally:
             secure.shutdown()
 

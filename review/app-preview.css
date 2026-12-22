@@ -14,3 +14,9 @@ nav{position:fixed;z-index:3;bottom:0;left:0;right:0;display:grid;grid-template-
 .builder-fields input[type=number]{width:100%;padding:8px 12px;min-height:48px;border:2px solid var(--ink);border-radius:8px;background:var(--cream)}
 .gear-toggle{display:flex;align-items:center;min-height:48px;gap:10px;font-weight:800}
 .gear-toggle input{width:24px;height:24px;accent-color:var(--green);flex-shrink:0}
+
+/* The illustrated background and SVG hero have separate layers. Decorative
+   paintings fill their frame without stretching (including both iPad sizes). */
+.scene img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 48%}
+.hero-banner>.scene img{position:absolute;inset:0}
+.theme-select .scene img{aspect-ratio:16/9;height:auto;border-radius:4px}
