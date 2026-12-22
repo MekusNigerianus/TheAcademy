@@ -1,6 +1,6 @@
 """Actual browser smoke test for the current prototype.
 Run from repository root: python tests/browser_smoke.py
-Playwright Chromium must be installed. Full feature acceptance is still pending.
+Playwright Chromium must be installed. Physical iPad acceptance is separate.
 """
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -45,6 +45,20 @@ def parent_access(page):
     page.locator('#pin-form input[name="pin"]').fill("1234")
     page.locator('#pin-form button[type="submit"]').click()
     expect(page.get_by_text("Coach settings")).to_be_visible()
+
+def capture_chapter(page, filename):
+    # The fixed navigation stays visible in the app, while the art-only
+    # capture excludes its overlay. Confirm the ending is actually reachable.
+    page.evaluate("document.fonts.ready")
+    assert page.evaluate("""() => {
+      const art=document.querySelector('.chronicle-art');
+      const nav=document.querySelector('#tabs');
+      window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
+      return art.getBoundingClientRect().bottom <= nav.getBoundingClientRect().top;
+    }"""), "Final manga panel cannot scroll above the bottom navigation"
+    assert page.evaluate("""() => [...document.querySelectorAll('.chronicle-art text[data-fit-width]')]
+      .every(t => !t.hasAttribute('textLength') && t.getComputedTextLength() <= Number(t.dataset.fitWidth))"""), "Manga caption overflow or stretched glyphs"
+    page.locator(".chronicle-art").screenshot(path=str(OUT/filename),style="#tabs { visibility: hidden !important; }")
 
 FIXTURE={
  "academySetup":1,
@@ -204,7 +218,7 @@ def check_page(browser, width, height):
     assert before["theme"]=="Academy"
     assert page.locator(".chronicle-art svg[viewBox='-24 0 238 692']").count()==1
     page.wait_for_function("""() => [...document.querySelectorAll('.chronicle-art image')].some(i => i.getAttribute('href').endsWith('academy.webp'))""")
-    page.locator(".chronicle-art").screenshot(path=str(OUT/f"manga-{width}x{height}.png"))
+    capture_chapter(page, f"manga-{width}x{height}.png")
     page.reload()
     page.locator('[data-tab="Match"]').click()
     page.locator("#chapter-week").select_option("2026-12-21")
@@ -354,10 +368,12 @@ def check_manga_story(browser, width, height):
       const bitmap=new Image();bitmap.src=img.getAttribute('href');await bitmap.decode();
       return bitmap.naturalWidth===1440;
     }""")
-    page.locator(".chronicle-art").screenshot(path=str(OUT/f"chronicles-strong-{width}x{height}.png"))
+    capture_chapter(page, f"chronicles-strong-{width}x{height}.png")
+    page.evaluate("window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})")
+    page.screenshot(path=str(OUT/f"chronicles-ending-{width}x{height}.png"))
     page.locator("#chapter-week").select_option("2026-12-07")
     expect(art.locator(":scope > desc")).to_contain_text("3 days won")
-    page.locator(".chronicle-art").screenshot(path=str(OUT/f"chronicles-challenging-{width}x{height}.png"))
+    capture_chapter(page, f"chronicles-challenging-{width}x{height}.png")
     assert not errors,errors
     print(f"PASS: {width}x{height} actual closed-week manga, recovery and drill counts, wardrobe, local paintings and archive")
     page.close()
@@ -408,7 +424,7 @@ def check_offline(browser):
               const response=await fetch(img.getAttribute('href'));
               return response.ok && (await response.blob()).size>0;
             }""")
-            page.locator(".chronicle-art").screenshot(path=str(OUT/"manga-offline.png"))
+            capture_chapter(page, "manga-offline.png")
             context.close()
             print("PASS: HTTPS service worker installation, offline reload, local fonts, all five paintings, local routine completion and offline manga")
         finally:

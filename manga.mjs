@@ -10,13 +10,17 @@ const display=(x,y,t,size=32,fill=ink,anchor='start')=>'<text x="'+x+'" y="'+y+'
 const body=(x,y,t,size=20,fill=ink,anchor='start',weight=800)=>'<text x="'+x+'" y="'+y+'" font-family="Nunito" font-size="'+size+'" font-weight="'+weight+'" fill="'+fill+'" text-anchor="'+anchor+'">'+esc(t)+'</text>';
 const wrap=(s,max=25)=>{const out=[];let current='';for(const word of String(s).split(/\s+/)){if(current&&current.length+word.length+1>max){out.push(current);current=word}else current+=(current?' ':'')+word}if(current)out.push(current);return out};
 const lines=(x,y,t,max=27,size=22,fill=ink,anchor='start')=>wrap(t,max).map((line,i)=>body(x,y+i*size*1.22,line,size,fill,anchor)).join('');
+// Nunito 800 printable ASCII advances, rounded up to hundredths of an em.
+const labelWidths=[28,26,49,60,60,96,75,26,39,39,46,60,26,44,26,34,60,60,60,60,60,60,60,60,60,60,26,26,60,60,60,47,96,76,70,69,78,61,57,75,78,30,38,69,58,88,76,80,67,80,70,65,64,75,73,112,69,64,62,38,34,38,60,50,39,56,61,48,61,55,39,62,60,27,28,56,34,89,60,59,61,61,42,50,41,59,54,87,56,54,48,42,31,42,60];
 const fitText=(x,y,t,maxWidth,size=19)=>{
- const str=String(t??'');const n=[...str].length;
- const f=Math.max(15,Math.min(size,Math.floor(maxWidth/Math.max(1,n)/.72)));
- const markup=body(x,y,str,f);
- // Full-width capitals or unusually wide glyphs must not escape a panel.
- // Compress only long labels, never enlarge short ones.
- return n*f*.89>maxWidth?markup.replace('<text ','<text textLength="'+maxWidth+'" lengthAdjust="spacingAndGlyphs" '):markup;
+ const str=String(t??'');
+ const em=[...str].reduce((sum,char)=>{
+  const code=char.normalize('NFD').codePointAt(0);
+  return sum+(code>=32&&code<=126?labelWidths[code-32]/100:1.3)+.035;
+ },0);
+ const f=Math.max(1,Math.min(size,Math.floor((maxWidth-4)/Math.max(1,em))));
+ // Shrink the font only when necessary. Never stretch glyphs.
+ return body(x,y,str,f).replace('<text ','<text data-fit-width="'+maxWidth+'" ');
 };
 const rect=(x,y,w,h,fill,stroke=ink,sw=3,rx=0)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
 const path=(d,fill='none',stroke=ink,sw=3)=>'<path d="'+d+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'" stroke-linecap="round" stroke-linejoin="round"/>';

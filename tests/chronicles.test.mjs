@@ -93,3 +93,13 @@ for(const [style,hairs] of Object.entries(HAIR))for(const [i,hair] of hairs.entr
   assert.doesNotMatch(svg,/undefined|NaN/);
  });
 }
+
+test('chapter captions fit by natural font size, not glyph stretching',()=>{
+ const c=chapterFor(fixture(),'2026-12-14');
+ const svg=renderManga({...c,mission:'Build my daily routine'});
+ assert.match(svg,/data-fit-width="325" x="39" y="252" font-family="Nunito" font-size="19"/);
+ assert.doesNotMatch(svg,/textLength=|lengthAdjust=/);
+ const long=renderManga({...c,mission:'W'.repeat(38)});
+ const fit=Number(long.match(/data-fit-width="325" x="39" y="252" font-family="Nunito" font-size="(\d+)"/)[1]);
+ assert.ok(fit<19 && fit>0);
+});
