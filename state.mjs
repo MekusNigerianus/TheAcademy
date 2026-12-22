@@ -2,6 +2,7 @@ import {STATS,dayWon,drillXP,overall,MASTERY_BONUS} from './engine.mjs';
 import {masteryWindow,shiftDate} from './progression.mjs';
 import {reconcileMatches,mondayOf} from './matches.mjs';
 import {reconcileStages} from './stages.mjs';
+import {isSchoolDay} from './calendar.mjs';
 export const KEY='academy.v1';
 export const defaults=[
 {id:'wake',label:'Get up and make bed',group:'Morning',stat:'PAC'},
@@ -15,7 +16,7 @@ export function dateKey(d=new Date()){return [d.getFullYear(),String(d.getMonth(
 export function fresh(){return {version:1,name:'Player',started:dateKey(),routines:structuredClone(defaults),xp:Object.fromEntries(STATS.map(s=>[s,0])),days:{},mastered:{},schoolDays:{}}}
 export function load(storage=localStorage){const raw=storage.getItem(KEY);if(!raw)return fresh();const s=JSON.parse(raw);if(s.version!==1||!Array.isArray(s.routines)||!s.days||!s.xp)throw Error('Invalid saved data');return s}
 export function save(s,storage=localStorage){storage.setItem(KEY,JSON.stringify(s))}
-export function applicable(s,date){return s.days[date]?.drills ?? s.routines.filter(r=>!r.schoolOnly|| (s.schoolDays[date]?? ![0,6].includes(new Date(date+'T12:00:00').getDay())))}
+export function applicable(s,date){return s.days[date]?.drills ?? s.routines.filter(r=>!r.schoolOnly|| isSchoolDay(s,date))}
 export function progress(s,date){const drills=applicable(s,date),day=s.days[date]??{done:{}};const done=drills.filter(r=>day.done[r.id]).length;return {done,total:drills.length,won:dayWon(done,drills.length),ovr:Math.round(overall(s.xp))}}
 export function toggle(s,date,id){const r=applicable(s,date).find(r=>r.id===id);if(!r)return s;const next=structuredClone(s);const day=next.days[date]??={done:{},awarded:{}};day.drills??=structuredClone(applicable(s,date));day.done[id]=!day.done[id];if(day.done[id]&&!day.awarded[id]){next.xp[r.stat]+=drillXP({mastered:!!next.mastered[id],focus:next.focusByWeek?.[mondayOf(date)]===id});day.awarded[id]=true}return next}
 
@@ -44,7 +45,7 @@ export function advanceDay(s,today){
     for(let d=shiftDate(last,1);d<today;d=shiftDate(d,1)){
       if(!next.days[d]){
         if(next===s)next=structuredClone(s);
-        next.days[d]={done:{},awarded:{},schedule:structuredClone(s.days[last].schedule),drills:structuredClone(s.days[last].schedule.filter(r=>!r.schoolOnly||(s.schoolDays[d]?? ![0,6].includes(new Date(d+'T12:00:00').getDay()))))};
+        next.days[d]={done:{},awarded:{},schedule:structuredClone(s.days[last].schedule),drills:structuredClone(s.days[last].schedule.filter(r=>!r.schoolOnly||isSchoolDay(s,d)))};
       }
     }
   }

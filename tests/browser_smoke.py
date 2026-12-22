@@ -47,7 +47,9 @@ def check_page(browser, width, height):
         s.schoolDays['2026-12-22']=false;
         localStorage.setItem('academy.v1',JSON.stringify(s));
     }""")
+    page.reload()  # Load the externally injected fixture before the clock changes.
     page.clock.fast_forward(24*60*60*1000)
+    assert page.evaluate("new Date().toISOString().slice(0,10)") == "2026-12-22"
     page.reload()
     expect(page.locator("#drill-bag")).to_have_count(0)
     expect(page.locator("#drill-homework")).to_have_count(0)
