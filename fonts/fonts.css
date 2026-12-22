@@ -1,0 +1,15 @@
+/* Local, SIL Open Font License typefaces; no third-party font requests. */
+@font-face {
+  font-family: Bangers;
+  src: url("./Bangers-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Nunito;
+  src: url("./Nunito-Variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+}

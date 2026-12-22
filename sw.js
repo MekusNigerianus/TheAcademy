@@ -1,7 +1,7 @@
 // Cache the generic app shell only. Never cache family setup/backup uploads,
 // localStorage data, weather responses, calendar feeds, or summary requests.
-const CACHE='academy-shell-v1';
-const SHELL=['./','index.html','style.css','app.mjs','engine.mjs','state.mjs','progression.mjs','matches.mjs','stages.mjs','learning.mjs','focus-timer.mjs','calendar.mjs','setup.mjs','weather.mjs','summary.mjs','parent.mjs','manifest.webmanifest','icons/academy.svg','icons/icon-192.png','icons/icon-512.png'];
+const CACHE='academy-shell-v2';
+const SHELL=['./','index.html','style.css','fonts/fonts.css','fonts/Bangers-Regular.ttf','fonts/Nunito-Variable.ttf','app.mjs','engine.mjs','state.mjs','progression.mjs','matches.mjs','stages.mjs','learning.mjs','focus-timer.mjs','calendar.mjs','setup.mjs','weather.mjs','summary.mjs','parent.mjs','manifest.webmanifest','icons/academy.svg','icons/icon-192.png','icons/icon-512.png'];
 const scope=self.registration.scope;
 const allowed=new Set(SHELL.map(path=>new URL(path,scope).href));
 self.addEventListener('install',event=>{

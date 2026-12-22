@@ -62,6 +62,10 @@ def check_page(browser, width, height):
     expect(page.locator(".sample")).to_have_count(62)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "review overflow"
     assert page.locator("svg").count() == 62
+    assert page.evaluate("""async () => {
+      const [b,n] = await Promise.all([document.fonts.load("400 20px Bangers"), document.fonts.load("600 20px Nunito")]);
+      return b.length > 0 && n.length > 0;
+    }"""), "local fonts did not load"
     assert not errors, errors
     page.screenshot(path=str(OUT/f"svg-review-{width}x{height}.png"), full_page=True)
     page.goto(BASE+"/review/environments.html")
@@ -70,7 +74,7 @@ def check_page(browser, width, height):
     assert not errors, errors
     page.screenshot(path=str(OUT/f"environment-review-{width}x{height}.png"), full_page=True)
     page.close()
-    print(f"PASS: {width}x{height} routine completion, reload, holiday, SVG review, all five environments, no page errors")
+    print(f"PASS: {width}x{height} routine completion, reload, holiday, SVG review, all five environments, local fonts, no page errors")
 
 def check_offline(browser):
     # This HTTPS server uses a disposable self-signed test-only certificate.
@@ -100,9 +104,15 @@ def check_offline(browser):
             expect(page.locator("#drill-wake")).to_be_checked()
             page.locator("#drill-teeth").check()
             expect(page.locator("#drill-teeth")).to_be_checked()
+            assert page.evaluate("""async () => {
+              for (const file of ["fonts/Bangers-Regular.ttf", "fonts/Nunito-Variable.ttf", "fonts/fonts.css"]) {
+                if (!(await fetch(file)).ok) return false;
+              }
+              return true;
+            }"""), "local fonts were not cached"
             page.screenshot(path=str(OUT/"today-offline.png"), full_page=True)
             context.close()
-            print("PASS: HTTPS service worker installation, offline reload and local routine completion")
+            print("PASS: HTTPS service worker installation, offline reload, local fonts and local routine completion")
         finally:
             secure.shutdown()
 

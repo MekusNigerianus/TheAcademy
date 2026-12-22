@@ -4,7 +4,7 @@ A deliberately non-addictive soccer and manga inspired habit-building app for ch
 
 ## Current status
 
-Development prototype, not a release. The Today routine UI and an isolated SVG artwork review are available. Scoring, mastery, weekly match records, stage unlock queue, homework task logic, focus timer, schedule/calendar, setup imports, weather, parent PIN/backup and summary modules have regression coverage. The full child and parent screens, production artwork, five environment themes, calendar-feed retrieval, fonts and full acceptance tests remain outstanding.
+Development prototype, not a release. The Today routine UI and an isolated SVG artwork review are available. Scoring, mastery, weekly match records, stage unlock queue, homework task logic, focus timer, schedule/calendar, setup imports, weather, parent PIN/backup and summary modules have regression coverage. The full child and parent screens, production artwork and environment integration, calendar-feed retrieval and full acceptance tests remain outstanding. The five environment studies and local OFL fonts are available in the isolated review.
 
 ## Run locally
 
