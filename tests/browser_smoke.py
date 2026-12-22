@@ -32,6 +32,7 @@ def setup_profile(page, setup=None):
     expect(page.get_by_text("Ready to train?")).to_be_visible()
 
 def press_logo(page):
+    page.locator("#logo").scroll_into_view_if_needed()
     box = page.locator("#logo").bounding_box()
     page.mouse.move(box["x"]+box["width"]/2,box["y"]+box["height"]/2)
     page.mouse.down()
@@ -135,7 +136,7 @@ def check_page(browser, width, height):
     expect(page.locator("#drill-weather-jacket")).to_be_visible()
     expect(page.get_by_text("Bring a raincoat.",exact=False)).to_be_visible()
     # Jump to day 28 with the clock still under Playwright control.
-    page.clock.fast_forward(27*24*60*60*1000)
+    for _ in range(3): page.clock.fast_forward(9*24*60*60*1000)
     page.reload()
     for title in ["Homework Helper","Focus Timer and Team Talk","Plan Ahead"]:
         expect(page.locator("#modal h2")).to_have_text(title)
