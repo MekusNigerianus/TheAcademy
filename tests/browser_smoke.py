@@ -80,7 +80,7 @@ def check_page(browser, width, height):
         expect(page.locator(f'nav button[data-tab="{tab}"]')).to_have_attribute("aria-current","page")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{tab} preview overflow"
         assert not errors, errors
-        page.screenshot(path=str(OUT/f"preview-{tab.lower()}-{width}x{height}.png"), full_page=True)
+        page.screenshot(path=str(OUT/f"preview-{tab.lower()}-{width}x{height}.png"), full_page=False)
     page.locator('nav button[data-tab="Homework"]').click()
     for checkbox in page.locator('input[data-step]').all():
         checkbox.check()
@@ -95,7 +95,9 @@ def check_page(browser, width, height):
     page.locator('nav button[data-tab="Hero"]').click()
     page.locator('[data-style="sharp"]').click()
     expect(page.locator("#hair")).to_have_value("Wild")
-    expect(page.get_by_role("option",name="Surge · Win 3 matches")).to_be_disabled()
+    locked = page.locator("#hair option",has_text="Surge · Win 3 matches")
+    expect(locked).to_have_attribute("disabled","")
+    assert locked.evaluate("(option) => option.disabled"), "Surge must be natively disabled"
     page.locator('[data-outfit="wizard"]').click()
     expect(page.locator('[data-outfit="wizard"]')).to_have_attribute("aria-pressed","true")
     assert page.evaluate("localStorage.getItem('academy.v1')") == stored, "design preview touched live data"
