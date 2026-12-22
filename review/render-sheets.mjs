@@ -7,7 +7,7 @@ for(const [style,hairs] of Object.entries(HAIR)){
  let svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#f4eddf"/><rect width="100%" height="78" fill="#24384a"/><text x="22" y="36" font-family="sans-serif" font-size="29" font-weight="bold" fill="#fff8e9">ACADEMY / ${style.toUpperCase()}</text><text x="22" y="62" font-family="sans-serif" font-size="16" fill="#e7d5b9">Original SVG art study · ${hairs.length} hairstyles · for review</text>`;
  for(const gear of [false,true]){
   const top=90+(gear?30+rows*270:0);
-  svg+=`<text x="22" y="${top+18}" font-family="sans-serif" font-size="18" font-weight="bold" fill="#24384a">${gear?'FIT CHECK: HAT / GLASSES / SCARF / ROBE':'HAIR SILHOUETTES'}</text>`;
+  svg+=`<text x="22" y="${top+18}" font-family="sans-serif" font-size="18" font-weight="bold" fill="#24384a">${gear?'FIT CHECK: WIZARD UNIFORM / HAT / GLASSES / SCARF / ROBE':'HAIR SILHOUETTES'}</text>`;
   for(const [i,hair] of hairs.entries()){
    const x=22+(i%cols)*215,y=top+30+Math.floor(i/cols)*270;
    const hero=renderHero({style,hair,gear,id:style+'-'+i+'-'+Number(gear)}).replace('<svg ','<svg width="198" height="231" ');

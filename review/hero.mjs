@@ -8,8 +8,10 @@ const palette={ink:'#232633',warm:'#c98c57',deep:'#8a4d32',light:'#f5c792',hair:
 const path=(d,fill,stroke='none',w=2)=>`<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const ellipse=(cx,cy,rx,ry,fill,stroke='none',w=2)=>`<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${fill}" stroke="${stroke}" stroke-width="${w}"/>`;
 const line=(d,color,w=2)=>path(d,'none',color,w);
-export function renderHero({style='soft',hair='Mop',gear=false,skin=palette.warm,hairColor=palette.hair,kit=palette.kit,number=7,id='hero',background=true}={}){
+export function renderHero({style='soft',hair='Mop',gear=false,outfit=gear?'wizard':'soccer',skin=palette.warm,hairColor=palette.hair,kit=palette.kit,number=7,id='hero',background=true}={}){
  if(!HAIR[style])style='soft';if(!HAIR[style].includes(hair))hair=HAIR[style][0];
+ // Two distinct identities; the full wizard gear fit is never a soccer kit.
+ if(outfit!=='wizard'&&outfit!=='soccer')outfit='soccer';if(gear)outfit='wizard';
  // A prefix supplied by callers avoids collisions between inline SVGs.
  id=String(id).replace(/[^a-zA-Z0-9_-]/g,'')||'hero';
  const ink=palette.ink, sharp=style==='sharp',classic=style==='classic',s=classic?skin:`url(#${id}-skin)`,h=classic?hairColor:`url(#${id}-hair)`,k=classic?kit:`url(#${id}-kit)`,w=sharp?2.7:2.1;
@@ -127,13 +129,19 @@ export function renderHero({style='soft',hair='Mop',gear=false,skin=palette.warm
     path(sharp?`M${x-14} 84 L${x+11} 79 L${x+14} 82 L${x-12} 87Z`:`M${x-14} 85 Q${x-1} 78 ${x+13} 83 L${x+12} 86 Q${x-1} 82 ${x-13} 88Z`,ink);
  }
  const jersey=path('M78 142 L75 155 Q50 160 29 174 L15 221 L175 221 L162 174 Q143 160 119 155 L116 142Z',k,ink,w)+path('M75 155 L96 171 L119 155 L124 160 L96 180 L69 160Z','#f9e6c7',ink,1.6)+path('M24 189 L41 196 L36 221 L15 221Z','#25445d')+path('M151 196 L168 188 L175 221 L156 221Z','#25445d')+line('M39 175 L50 210 M152 176 L140 220','#90a8b4',1.5)+(!classic?path('M32 177 L54 165 L68 170 L47 182Z M126 170 L144 165 L163 177 L148 183Z','#92a7b9')+path('M42 203 L52 220 L47 220 L38 211Z M137 194 L146 218 L155 221 L146 203Z','#28465e')+line('M58 188 L61 214 M130 188 L128 212','#7d96a9',1.1):'')+`<text x="96" y="210" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="27" fill="white" stroke="${ink}" stroke-width="2.8" paint-order="stroke">${Number.isInteger(number)&&number>=0&&number<=99?number:7}</text>`;
+ const uniform=path('M78 142 L75 155 Q50 160 29 174 L15 221 L175 221 L162 174 Q143 160 119 155 L116 142Z','#ded4bf',ink,w)+
+  path('M72 155 L96 179 L122 155 L140 164 L151 221H42L51 164Z','#55506a',ink,2)+
+  path('M75 155 L96 171 L83 181 L66 161Z M119 155 L96 171 L110 181 L128 161Z','#f5e9d6',ink,1.6)+
+  path('M92 176L100 176L103 221H89Z','#39364b')+
+  ellipse(96,189,2.3,2.6,'#d6b37b',ink,.7)+ellipse(96,201,2.3,2.6,'#d6b37b',ink,.7)+ellipse(96,213,2.3,2.6,'#d6b37b',ink,.7)+
+  line('M58 178L54 216 M134 178L139 216','#9588a4',1.5);
  const hat=path('M20 60 Q55 44 65 39 L82 13 Q94 1 115 9 L105 20 L131 42 Q161 46 175 61 Q164 75 97 73 Q31 74 20 60Z',`url(#${id}-hat)`,ink,2.5)+path('M65 39 Q96 53 131 42 L136 48 Q97 61 59 46Z','#b87552',ink,1.4)+line('M26 59 Q98 51 168 60','#a999ba',2)+line('M81 21 Q92 12 103 13 M70 40 Q91 44 106 42','#8c809f',1.9);
  const glasses=path('M57 94 Q72 86 87 94 L88 101 Q85 113 73 113 Q58 111 57 94Z M101 94 Q119 86 135 94 L135 101 Q132 113 118 113 Q104 112 101 94Z','none',ink,3.3)+line('M88 96 Q94 90 101 96',ink,3);
  const glassesArms=line('M59 96 L50 92 M135 95 L143 91',ink,2);
  const scarf=path('M73 150 Q95 162 121 150 L125 165 Q96 177 69 164Z','#bd6843',ink,2)+path('M79 163 L65 175 L53 211 L66 213 L85 173Z','#bd6843',ink,2)+path('M57 193 L72 196 L69 203 L54 201Z','#eab36c')+ellipse(76,167,9,8,'#d18c50',ink,1.5);
  const robe=path('M68 157 L49 164 L25 180 L16 221 L53 221 L63 191 L72 172Z','#46415e',ink,2)+path('M124 157 L145 165 L166 180 L175 221 L138 221 L129 190 L120 172Z','#46415e',ink,2)+line('M65 170 L51 215 M127 169 L140 215','#aaa0c3',2.4);
  const bg=background?(classic?'<rect width="190" height="222" fill="#eee0c6"/>':sharp?`<rect width="190" height="222" fill="url(#${id}-stadium)"/><path d="M0 145 Q95 114 190 145V222H0Z" fill="#536e78"/><path d="M0 136Q95 100 190 136M0 147Q95 116 190 147" stroke="#91a9b6" stroke-width="4" fill="none"/><path d="M0 155Q95 127 190 155" stroke="#bdc3b5" stroke-width="2" fill="none" stroke-dasharray="3 5"/><path d="M0 0L73 72L0 21Z M190 0L122 67L190 26Z M0 122L48 110L0 150Z M190 115L148 109L190 146Z M0 222L60 161L20 222Z M190 222L133 165L170 222Z" fill="#f6e6c8" opacity=".6"/><rect width="190" height="222" fill="url(#${id}-dots)" opacity=".16"/>`:`<rect width="190" height="222" fill="url(#${id}-sky)"/><path d="M0 67 Q22 48 48 63 T95 62 Q70 70 0 75 M111 33 Q130 16 149 35 Q173 23 190 38 L190 48 L111 48Z" fill="#fff7df" opacity=".78"/><path d="M0 160Q28 115 60 144T122 136Q160 109 190 140V222H0Z" fill="#8eaa91"/><g opacity=".85" fill="#678d78"><path d="M0 156V126Q3 113 15 115Q12 99 28 98Q47 100 46 118Q61 117 60 136L61 156Z"/><path d="M131 160Q131 135 144 130Q140 112 155 108Q162 92 175 107Q189 101 190 128V160Z"/></g><g fill="#a7b58a" opacity=".75"><circle cx="10" cy="124" r="9"/><circle cx="25" cy="111" r="9"/><circle cx="40" cy="123" r="10"/><circle cx="158" cy="120" r="8"/><circle cx="178" cy="115" r="10"/></g><path d="M0 175Q59 147 111 169T190 163V222H0Z" fill="#b7bb87"/><path d="M0 187Q95 174 190 187" stroke="#ead9ac" stroke-width="1.6" opacity=".7" fill="none"/>`):'';
- return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 222" role="img" aria-label="${style} hero, ${hair}${gear?', hat glasses and scarf':''}"><defs>
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 222" role="img" aria-label="${style} hero, ${hair}, ${outfit} outfit${gear?', hat glasses and scarf':''}"><defs>
  <linearGradient id="${id}-skin" x2="90%" y2="100%"><stop stop-color="${palette.light}"/><stop offset=".58" stop-color="${skin}"/><stop offset="1" stop-color="${palette.deep}"/></linearGradient>
  <linearGradient id="${id}-hair" x1="10%" y1="0%" x2="80%" y2="100%"><stop stop-color="${palette.highlight}"/><stop offset=".42" stop-color="${hairColor}"/><stop offset="1" stop-color="#262531"/></linearGradient>
  <linearGradient id="${id}-kit" x2="90%" y2="100%"><stop stop-color="#7899ad"/><stop offset=".5" stop-color="${kit}"/><stop offset="1" stop-color="#27394d"/></linearGradient>
@@ -146,7 +154,7 @@ export function renderHero({style='soft',hair='Mop',gear=false,skin=palette.warm
  <linearGradient id="${id}-fade" x2="0%" y2="100%"><stop stop-color="${hairColor}"/><stop offset="1" stop-color="${skin}"/></linearGradient>
  <pattern id="${id}-dots" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#253348"/></pattern>
  <clipPath id="${id}-hatclip"><path d="M40 72H150L158 105L190 152V222H0V152L32 105Z"/></clipPath></defs>${bg}
- <g ${gear?`clip-path="url(#${id}-hatclip)"`:''}>${back}</g>${path('M80 137 L78 155 L96 171 L117 155 L113 137Z',s,ink,w)}${jersey}
+ <g ${gear?`clip-path="url(#${id}-hatclip)"`:''}>${back}</g>${path('M80 137 L78 155 L96 171 L117 155 L113 137Z',s,ink,w)}${outfit==='wizard'?uniform:jersey}
  ${ellipse(48,100,9,13,s,ink,2)}${ellipse(143,100,9,13,s,ink,2)}${face}
  ${!classic?path('M55 109 Q66 105 80 115 Q76 127 62 123Z',`url(#${id}-cheek)`):''}
  ${sharp?path('M134 84 L140 103 L133 126 L111 144 L122 129Z','#99613e')+path('M134 84 L140 103 L133 126 L111 144 L122 129Z',`url(#${id}-dots)`):!classic?path('M130 97 Q140 113 126 135 Q117 142 103 147 Q122 131 126 112Z',`url(#${id}-skinshadow)`):''}

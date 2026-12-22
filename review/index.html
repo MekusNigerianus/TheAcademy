@@ -7,7 +7,7 @@ for(const [style,hairs] of Object.entries(HAIR)){
  if(params.has('style')&&params.get('style')!==style)continue;
  const section=document.createElement('section');section.innerHTML='<h2>'+style+' · '+hairs.length+' hairstyles</h2>';
  for(const gear of [false,true]){if(mode==='fit'&&!gear||mode==='plain'&&gear)continue;
- const title=document.createElement('h3');title.textContent=gear?'Accessory fit: hat, glasses, scarf and robe':'Hair silhouettes';section.append(title);
+ const title=document.createElement('h3');title.textContent=gear?'Wizard uniform fit: hat, glasses, scarf and robe':'Hair silhouettes';section.append(title);
  const grid=document.createElement('div');grid.className='samples';for(const [i,hair] of hairs.entries()){const cell=document.createElement('div');cell.className='sample';cell.innerHTML=renderHero({style,hair,gear,id:style+'-'+i+'-'+Number(gear)})+'<b>'+hair+'</b>';grid.append(cell)}section.append(grid)}
  main.append(section)}
 </script></body></html>
