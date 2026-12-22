@@ -1,0 +1,11 @@
+# Private family files and local outputs
+private/
+family-setup*.json
+family_setup*.json
+*.academy-backup.json
+academy-backup*.json
+.env
+.env.*
+test-results/
+__pycache__/
+*.pyc
