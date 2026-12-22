@@ -7,6 +7,9 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+import ssl
+import subprocess
+from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,11 +67,46 @@ def check_page(browser, width, height):
     page.close()
     print(f"PASS: {width}x{height} routine completion, reload, holiday, SVG review, no page errors")
 
+def check_offline(browser):
+    # This HTTPS server uses a disposable self-signed test-only certificate.
+    # The browser launch flag is limited to this test environment.
+    with TemporaryDirectory() as tmp:
+        cert, key = Path(tmp)/"cert.pem", Path(tmp)/"key.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                        "-keyout", str(key), "-out", str(cert), "-days", "1",
+                        "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
+                       check=True, capture_output=True)
+        secure = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(ROOT)))
+        ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ssl_context.load_cert_chain(certfile=str(cert), keyfile=str(key))
+        secure.socket = ssl_context.wrap_socket(secure.socket, server_side=True)
+        Thread(target=secure.serve_forever, daemon=True).start()
+        try:
+            context = browser.new_context(viewport={"width": 820, "height": 1180}, ignore_https_errors=True, timezone_id="UTC")
+            page = context.new_page()
+            page.clock.install(time=START)
+            page.clock.pause_at(START+timedelta(seconds=1))
+            page.goto(f"https://localhost:{secure.server_port}/")
+            expect(page.get_by_text("Ready to train?")).to_be_visible()
+            page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=30000)
+            page.locator("#drill-wake").check()
+            context.set_offline(True)
+            page.reload()
+            expect(page.locator("#drill-wake")).to_be_checked()
+            page.locator("#drill-teeth").check()
+            expect(page.locator("#drill-teeth")).to_be_checked()
+            page.screenshot(path=str(OUT/"today-offline.png"), full_page=True)
+            context.close()
+            print("PASS: HTTPS service worker installation, offline reload and local routine completion")
+        finally:
+            secure.shutdown()
+
 try:
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(args=["--ignore-certificate-errors"])
         for size in [(820,1180), (1180,820)]:
             check_page(browser, *size)
+        check_offline(browser)
         browser.close()
 finally:
     server.shutdown()
