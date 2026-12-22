@@ -22,6 +22,7 @@ export function beginDay(s,date){
   const next=structuredClone(s);
   const day=next.days[date]??={done:{},awarded:{}};
   day.drills=structuredClone(applicable(s,date));
+  day.schedule=structuredClone(s.routines);
   return next;
 }
 export function awardMastery(s,today){
@@ -37,11 +38,11 @@ export function awardMastery(s,today){
 export function advanceDay(s,today){
   const last=Object.keys(s.days).filter(d=>d<today&&Array.isArray(s.days[d].drills)).sort().at(-1);
   let next=s;
-  if(last){
+  if(last && Array.isArray(s.days[last].schedule)){
     for(let d=shiftDate(last,1);d<today;d=shiftDate(d,1)){
       if(!next.days[d]){
         if(next===s)next=structuredClone(s);
-        next.days[d]={done:{},awarded:{},drills:structuredClone(applicable(next,d))};
+        next.days[d]={done:{},awarded:{},schedule:structuredClone(s.days[last].schedule),drills:structuredClone(s.days[last].schedule.filter(r=>!r.schoolOnly||(s.schoolDays[d]?? ![0,6].includes(new Date(d+'T12:00:00').getDay()))))};
       }
     }
   }
