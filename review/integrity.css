@@ -16,3 +16,11 @@ body{padding-bottom:32px}.integrity-layout{grid-template-columns:minmax(0,1.2fr)
 #modal{max-width:570px}button:disabled{box-shadow:none}
 @media(max-width:759px){.integrity-layout,.coach-grid{grid-template-columns:1fr}.coach-list{grid-template-columns:1fr 1fr}.preview-note{font-size:10px}}
 @media(min-width:760px) and (max-width:959px){.integrity-layout{grid-template-columns:minmax(0,1.18fr) minmax(0,1fr)}.integrity-row{padding:8px 10px}.integrity-row button{padding:7px;font-size:13px;min-width:66px}}
+/* Override the live task editor's two-column form rule inside this preview. */
+.coach-fields{grid-template-columns:minmax(0,1fr);gap:10px}
+.coach-fields>*,.coach-fields #method-fields>*{min-width:0;overflow-wrap:anywhere}
+.coach-fields .gear-toggle input[type=checkbox]{width:24px;min-width:24px;height:24px}
+.coach-fields .gear-toggle{justify-content:flex-start;line-height:1.3}
+.coach-fields #method-fields .hint{margin-top:6px}
+.coach-fields .explain{margin:0}
+@media(min-width:960px){.coach-grid .coach-list{grid-template-columns:1fr 1fr}.coach-list button{font-size:15px;min-width:0;overflow-wrap:anywhere}.coach-fields{gap:7px}.coach-fields .explain{padding:8px 12px}.coach-title{gap:2px}.coach-shell{gap:12px}}

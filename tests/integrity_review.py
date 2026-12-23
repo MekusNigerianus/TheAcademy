@@ -19,7 +19,9 @@ def capture(page,name):
     if page.locator('dialog').evaluate('(el)=>el.open'):
         assert page.locator('dialog').evaluate('(el)=>el.scrollWidth <= el.clientWidth+1')
         assert page.locator('dialog').evaluate('(el)=>el.getBoundingClientRect().bottom <= innerHeight+1')
-    page.screenshot(path=str(OUT/name))
+    if page.locator('#settings').count():
+        assert page.locator('#settings').evaluate("el=>Array.from(el.querySelectorAll('label,select,input,button')).filter(x=>x.getClientRects().length).every(x=>x.getBoundingClientRect().left>=el.getBoundingClientRect().left-1 && x.getBoundingClientRect().right<=el.getBoundingClientRect().right+1)")
+    page.screenshot(path=str(OUT/name),full_page=bool(page.locator('#settings').count()))
 with sync_playwright() as p:
     browser=p.chromium.launch()
     for w,h in [(820,1180),(1180,820)]:
@@ -55,7 +57,7 @@ with sync_playwright() as p:
         capture(page,f'pending-{w}x{h}.png')
         assert page.evaluate("localStorage.getItem('academy.v1')===null")
         page.goto(URL+'?view=coach');capture(page,f'coach-time-{w}x{h}.png')
-        page.locator('[data-select=screens]').click();capture(page,f'coach-options-{w}x{h}.png')
+        page.locator('[data-select=screens]').click();page.evaluate('window.scrollTo(0,0)');capture(page,f'coach-options-{w}x{h}.png')
         page.locator('select[name=mode]').select_option('review');page.locator('#settings button[type=submit]').click()
         expect(page.get_by_role('status')).to_have_text('Saved in this preview.')
         page.locator('[data-tab=checkins]').click();capture(page,f'coach-checkins-{w}x{h}.png')
