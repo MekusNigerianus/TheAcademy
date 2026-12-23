@@ -370,6 +370,137 @@ def check_page(browser, width, height):
     print(f"PASS: {width}x{height} routine completion, reload, holiday, SVG review, all five environments, local fonts, four-tab preview, timer and builder, no page errors")
 
 
+def check_task_manager(browser, width, height):
+    page = browser.new_page(viewport={"width":width,"height":height}, timezone_id="UTC", has_touch=True, device_scale_factor=1)
+    errors=[]
+    page.on("pageerror",lambda exc: errors.append(str(exc)))
+    page.clock.install(time=START)
+    page.clock.pause_at(START+timedelta(seconds=1))
+    page.goto(BASE+"/")
+    setup_profile(page, {"academySetup":1,"school":{"daysOff":["2026-12-22"]}})
+    saved=lambda:page.evaluate("JSON.parse(localStorage.getItem('academy.v1'))")
+    baseline=saved()
+    page.locator('[data-personal-add="once"]').click()
+    expect(page.locator('[data-personal-kind="project"]')).to_have_count(0)
+    page.locator('#personal-form [name="title"]').fill("Return library book")
+    page.locator('#personal-form [name="due"]').fill("2026-12-22")
+    page.locator('#personal-form button[type="submit"]').click()
+    expect(page.get_by_text("Return library book",exact=True)).to_be_visible()
+    page.locator('[data-personal-once]').check()
+    assert saved()["xp"]==baseline["xp"] and saved()["days"]==baseline["days"]
+    page.reload()
+    expect(page.locator('[data-personal-once]')).to_be_checked()
+    page.locator('[data-personal-once]').uncheck()
+    page.get_by_role("button",name="Edit Return library book").click()
+    page.locator('#personal-form [name="title"]').fill("Pack library book")
+    page.locator('#personal-form [name="due"]').fill("2026-12-23")
+    page.locator('#personal-form button[type="submit"]').click()
+    expect(page.get_by_text("Pack library book",exact=True)).to_be_visible()
+    # Real parent gate and recurring scored drill, with empty weekday validation.
+    parent_access(page)
+    routine=page.locator('form[data-parent-form="routine"]')
+    routine.locator('[name="label"]').fill("Example practice")
+    routine.locator('[name="group"]').select_option("After school")
+    routine.locator('[name="stat"]').select_option("STA")
+    routine.locator('[name="time"]').fill("16:30")
+    routine.locator('[name="repeat"]').select_option("custom")
+    routine.locator('button[type="submit"]').click()
+    expect(page.locator('.admin-message')).to_contain_text("Choose at least one valid day")
+    for day in [1,2,4]: routine.locator(f'[name="days"][value="{day}"]').check()
+    routine.locator('[name="skip"]').check()
+    page.screenshot(path=str(OUT/f"task-coach-days-{width}x{height}.png"))
+    routine.locator('button[type="submit"]').click()
+    expect(page.locator('.admin-message')).to_have_text("Saved on this device.")
+    row=saved()["routines"][-1];rid=row["id"]
+    assert row["days"]==[1,2,4] and row["schoolOnly"]
+    page.locator('[data-action="exit"]').click()
+    expect(page.locator(f'#drill-{rid}')).to_have_count(1)
+    page.locator('details[data-group="After school"] summary').click()
+    page.locator(f'#drill-{rid}').check()
+    prior=saved()["days"]["2026-12-21"]
+    page.clock.fast_forward(24*60*60*1000)
+    page.reload()
+    expect(page.get_by_text("No school today")).to_be_visible()
+    expect(page.locator(f'#drill-{rid}')).to_have_count(0)
+    page.clock.fast_forward(24*60*60*1000)
+    page.reload()
+    expect(page.locator(f'#drill-{rid}')).to_have_count(0)
+    page.clock.fast_forward(24*60*60*1000)
+    page.reload()
+    expect(page.locator(f'#drill-{rid}')).to_have_count(1)
+    assert saved()["days"]["2026-12-21"]==prior
+    # Move to stage 4 with the real staged unlock queue.
+    for _ in range(3): page.clock.fast_forward(9*24*60*60*1000)
+    page.reload()
+    for title in ["Homework Helper","Focus Timer and Team Talk","Plan Ahead"]:
+        expect(page.locator("#modal h2")).to_have_text(title)
+        page.locator("#modal [data-continue]").click()
+    before=saved()
+    page.locator('[data-personal-add="once"]').click()
+    page.locator('[data-personal-kind="project"]').click()
+    page.locator('#personal-form [name="title"]').fill("Science project")
+    future=page.evaluate("new Date(Date.now()+3*86400000).toISOString().slice(0,10)")
+    page.locator('#personal-form [name="due"]').fill(future)
+    page.locator('#personal-form [name="steps"]').fill("Choose topic\nGather materials\nWrite report")
+    page.locator('#personal-form [name="plan"]').check()
+    page.screenshot(path=str(OUT/f"task-add-project-{width}x{height}.png"))
+    page.locator('#personal-form button[type="submit"]').click()
+    project=saved()["personalTasks"][-1]
+    assert len(project["steps"])==3 and project["steps"][-1]["date"]==future
+    page.locator('[data-personal-add="goal"]').click()
+    page.locator('#personal-form [name="title"]').fill("Finish my book")
+    page.locator('#personal-form [name="target"]').fill("240")
+    page.screenshot(path=str(OUT/f"task-add-goal-{width}x{height}.png"))
+    page.locator('#personal-form button[type="submit"]').click()
+    page.locator('[data-personal-progress]').click()
+    page.locator('#progress-form [name="value"]').fill("84")
+    page.locator('#progress-form button[type="submit"]').click()
+    expect(page.get_by_text("84 / 240",exact=True)).to_be_visible()
+    page.evaluate("window.scrollTo(0,0)")
+    page.screenshot(path=str(OUT/f"task-today-{width}x{height}.png"))
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator('.task-section [data-tab="Homework"]').click()
+    for step in page.locator('[data-personal-project]').all(): step.check()
+    expect(page.get_by_text("Project finished. Nice planning!")).to_be_visible()
+    page.screenshot(path=str(OUT/f"task-homework-{width}x{height}.png"))
+    assert saved()["xp"]==before["xp"] and saved()["days"]==before["days"]
+    page.reload()
+    expect(page.get_by_text("84 / 240",exact=True)).to_be_visible()
+    page.locator('[data-personal-progress]').click()
+    page.locator('#progress-form [name="value"]').fill("240")
+    page.locator('#progress-form button[type="submit"]').click()
+    expect(page.get_by_text("Goal achieved!")).to_be_visible()
+    page.locator('[data-personal-progress]').click()
+    page.locator('#progress-form [name="value"]').fill("84")
+    page.locator('#progress-form button[type="submit"]').click()
+    expect(page.get_by_text("Goal achieved!")).to_have_count(0)
+    # Export and restore through actual parent UI; current PIN is preserved.
+    parent_access(page)
+    page.locator('[data-parent-tab="Data"]').click()
+    with page.expect_download() as download:
+        page.locator('[data-action="export"]').click()
+    backup=Path(download.value.path()).read_bytes()
+    assert len(json.loads(backup)["state"]["personalTasks"])==3
+    page.locator('[data-action="exit"]').click()
+    page.get_by_role("button",name="Edit Pack library book").click()
+    page.locator('[data-personal-remove]').click()
+    page.locator('[data-personal-remove]').click()
+    expect(page.get_by_text("Pack library book",exact=True)).to_have_count(0)
+    parent_access(page)
+    page.locator('[data-parent-tab="Data"]').click()
+    import_form=page.locator('form[data-parent-form="import"]')
+    import_form.locator('[name="file"]').set_input_files({"name":"fixture-backup.json","mimeType":"application/json","buffer":backup})
+    import_form.locator('[name="pin"]').fill("1234")
+    import_form.locator('button[type="submit"]').click()
+    expect(page.locator('.admin-message')).to_have_text("Saved on this device.")
+    page.locator('[data-action="exit"]').click()
+    expect(page.get_by_text("Pack library book",exact=True)).to_be_visible()
+    assert saved()["routines"][-1]["days"]==[1,2,4]
+    assert not errors,errors
+    page.close()
+    print(f"PASS: {width}x{height} production personal tasks, recurrence, stage gates, project planning, goal correction, XP separation, reload, backup/restore, no page errors")
+
+
 def check_manga_story(browser, width, height):
     page = browser.new_page(viewport={"width":width,"height":height}, timezone_id="UTC",has_touch=True,device_scale_factor=1)
     errors=[]
@@ -465,11 +596,17 @@ def check_offline(browser):
             page.locator('[data-tab="Today"]').click()
             context.set_offline(True)
             page.reload()
+            page.locator('[data-personal-add="once"]').click()
+            page.locator('#personal-form [name="title"]').fill("Offline reminder")
+            page.locator('#personal-form button[type="submit"]').click()
+            page.locator('[data-personal-once]').check()
+            page.reload()
+            expect(page.locator('[data-personal-once]')).to_be_checked()
             expect(page.locator("#drill-wake")).to_be_checked()
             page.locator("#drill-teeth").check()
             expect(page.locator("#drill-teeth")).to_be_checked()
             assert page.evaluate("""async () => {
-              for (const file of ["fonts/Bangers-Regular.ttf", "fonts/Nunito-Variable.ttf", "fonts/fonts.css", "art/environments.mjs", "review/accessory-art.mjs", "art/environments/academy.webp", "art/environments/dojo-village.webp", "art/environments/cyber-city.webp", "art/environments/sky-isles.webp", "art/environments/star-forge.webp"]) {
+              for (const file of ["fonts/Bangers-Regular.ttf", "fonts/Nunito-Variable.ttf", "fonts/fonts.css", "art/environments.mjs", "task-planning.mjs", "personal-ui.mjs", "review/accessory-art.mjs", "art/environments/academy.webp", "art/environments/dojo-village.webp", "art/environments/cyber-city.webp", "art/environments/sky-isles.webp", "art/environments/star-forge.webp"]) {
                 if (!(await fetch(file)).ok) return false;
               }
               return true;
@@ -493,7 +630,7 @@ def check_offline(browser):
             }""")
             capture_chapter(page, "manga-offline.png")
             context.close()
-            print("PASS: HTTPS service worker installation, offline reload, local fonts, all five paintings, local routine completion and offline manga")
+            print("PASS: HTTPS service worker installation, offline reload, local fonts, all five paintings, local routine and personal task completion, offline persistence and manga")
         finally:
             secure.shutdown()
 
@@ -505,6 +642,7 @@ try:
             try:
                 check_page(browser, *size)
                 check_manga_story(browser, *size)
+                check_task_manager(browser, *size)
             except Exception as exc:
                 failures.append(f"{size}: {exc}")
                 traceback.print_exc()

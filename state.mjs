@@ -2,7 +2,7 @@ import {STATS,dayWon,drillXP,overall,MASTERY_BONUS,jacketRequired} from './engin
 import {masteryWindow,shiftDate} from './progression.mjs';
 import {reconcileMatches,mondayOf} from './matches.mjs';
 import {reconcileStages} from './stages.mjs';
-import {isSchoolDay} from './calendar.mjs';
+import {routineApplies} from './calendar.mjs';
 import {reconcileSeason} from './season.mjs';
 import {reconcileChapters} from './chronicles.mjs';
 import {JACKET} from './weather.mjs';
@@ -22,7 +22,7 @@ export function load(storage=localStorage){const raw=storage.getItem(KEY);if(!ra
 export function save(s,storage=localStorage){storage.setItem(KEY,JSON.stringify(s))}
 export function applicable(s,date){
  if(s.days[date]?.drills)return s.days[date].drills;
- const drills=s.routines.filter(r=>!r.schoolOnly||isSchoolDay(s,date));
+ const drills=s.routines.filter(r=>routineApplies(s,r,date));
  if(s.weather?.today?.date===date&&jacketRequired(s.weather.today)&&!drills.some(r=>r.id===JACKET.id))drills.push({...JACKET});
  return drills;
 }
@@ -54,7 +54,8 @@ export function advanceDay(s,today){
     for(let d=shiftDate(last,1);d<today;d=shiftDate(d,1)){
       if(!next.days[d]){
         if(next===s)next=structuredClone(s);
-        next.days[d]={done:{},awarded:{},schedule:structuredClone(s.days[last].schedule),drills:structuredClone(s.days[last].schedule.filter(r=>!r.schoolOnly||isSchoolDay(s,d)))};
+        const schedule=s.routinesEffectiveFrom&&d>=s.routinesEffectiveFrom?s.routines:s.days[last].schedule;
+        next.days[d]={done:{},awarded:{},schedule:structuredClone(schedule),drills:structuredClone(schedule.filter(r=>routineApplies(s,r,d)))};
       }
     }
   }

@@ -4,7 +4,7 @@ A deliberately non-addictive soccer and manga inspired habit-building app for ch
 
 ## Current status
 
-Academy 1.0 has been approved and merged to main. The approved four-tab child layout, SVG renderer and five local painted environments are connected to persistent routines, homework, focus, progress, an illustrated weekly Chronicles archive, a drawing pad and parent settings. The isolated design review remains at /review/. The final review branch passed all 150 unit tests, both target iPad browser viewports, and HTTPS offline behavior. Check the main-branch CI status before installing. Live Pages publishing, physical-device acceptance and optional Apps Script delivery remain parent-side checks.
+Integrated review candidate, not a release. The approved four-tab child layout, SVG renderer and five local painted environments are connected to persistent routines, homework, focus, progress, an illustrated weekly Chronicles archive, a drawing pad and parent settings. The isolated design review remains at /review/. Verify the current branch CI and obtain final release approval before merging into main. Live device and Apps Script delivery remain parent-side checks.
 
 ## Run locally
 
@@ -35,7 +35,7 @@ The local setup importer accepts an allowlisted JSON object with `academySetup: 
 
 The optional [weekly-summary integration](integrations/README.md) sends aggregate counts only and requires explicit parent opt-in, a private token and a Google Sheet. No account or paid service is required for the app itself. Weather uses Open-Meteo when a parent chooses a town or device location. No analytics or ads.
 
-## GitHub Pages and iPad install
+## GitHub Pages and iPad install (after release sign-off)
 
 1. In GitHub repository Settings > Pages, choose Deploy from a branch, main, /(root).
 2. Wait for Pages to publish and verify the HTTPS URL. The service worker is registered only on HTTPS. The manifest uses relative paths so it works under a repository subpath.
@@ -43,4 +43,24 @@ The optional [weekly-summary integration](integrations/README.md) sends aggregat
 4. Open the installed app, complete first-run setup, and import the private family setup file.
 5. Verify offline use, local persistence, and optional parent integrations on the actual device.
 
-The presence of a manifest and cached app shell does not establish deployment. Verify Pages publication and the actual iPad and Apple Watch before using the app with family data.
+The presence of a manifest and cached app shell does not establish deployment or full release readiness. Artwork, settings and all required acceptance cases must be approved and verified before release.
+
+
+### Personal planning and recurring drills
+
+Use **My tasks → Add task** for personal reminders. On day 7, custom personal
+projects unlock; on day 14, personal quantity goals unlock. On day 28,
+projects with a due date can spread their steps across days. Personal tasks
+do not earn XP, contribute to matches, or enter the optional weekly summary.
+Homework Helper assignments remain separate and can check the designated
+homework drill. Finished personal items are available in a collapsed list;
+remove old items to free space (up to 100 records).
+
+In Coach settings → Routines, select Every day, School days or Specific days.
+Specific days can also skip school holidays. A calendar-only activity in
+Schedule does not count toward training. Routine changes refresh a day
+only before its first completion/award; earlier snapshots stay intact.
+Family setup files can optionally include a routine's `days` array of weekday
+numbers (0=Sunday through 6=Saturday). Existing daily and school-only routines
+continue to work. Backups include personal tasks and repeat rules. They remain
+private to the device until the parent exports them.
