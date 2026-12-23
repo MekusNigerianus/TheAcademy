@@ -64,3 +64,13 @@ Family setup files can optionally include a routine's `days` array of weekday
 numbers (0=Sunday through 6=Saturday). Existing daily and school-only routines
 continue to work. Backups include personal tasks and repeat rules. They remain
 private to the device until the parent exports them.
+
+### Training Integrity (optional per drill)
+
+The PIN-gated **Training integrity** tab in Coach settings offers self check (default), time-assisted practice, a 2–5 step checklist, and coach review. Review-only counts immediately. Use confirmation required for at most two agreed drills; a request counts only when confirmed that day, and an unanswered request is neutral (excluded from the final day denominator without XP) at day close. A drill that was never requested is still applicable. No retroactive correction of closed weeks or earned legacy XP. New same-day awards are provisional: undo or correct a log to reverse only that award, and re-complete to restore it once. Mastered and focus awards retain their existing values.
+
+Optional usual time windows gently ask about a changed routine, with no hard lock or penalty. The manual total time log remains available before the optional timer unlocks on day 14. A timer is not evidence of activity. Homework Helper still auto-completes self/review-only drills and requests a required coach check; a custom time log or checklist must be completed explicitly. Personal tasks remain unscored.
+
+The weekly coach review is local: three or more days each containing at least three distinct initial completion/request logs in a 30-second interval prompt a conversation, never a penalty. The short-lived batch markers expire at day close. No new information is sent in the optional aggregate weekly summary. A device date earlier than the last training day pauses scored actions until corrected; personal tasks remain available. The offline, local PIN gate is not tamper-proof and cannot independently prove an activity occurred. Keep the child informed about the selected checks.
+
+Family setup files may optionally include a drill's `verification` object: `{"method":"self"}`, `{"method":"time","target":15}`, `{"method":"steps","steps":["Prepare","Finish"]}`, or `{"method":"coach","mode":"review"}` (or `"required"`). Any method can include `"window":["19:30","21:00"]`. Existing setup files/backups without these fields continue using self checks. Settings changes preserve started-day snapshots and apply on the next day; untouched days can update immediately.

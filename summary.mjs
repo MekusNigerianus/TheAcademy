@@ -1,6 +1,6 @@
 import {shiftDate,closedWeek} from './progression.mjs';
 import {mondayOf} from './matches.mjs';
-import {dayWon} from './engine.mjs';
+import {counts,datePaused} from './integrity.mjs';
 
 function weeklyAggregate(s,monday,today){
  const end=shiftDate(monday,6);
@@ -8,8 +8,8 @@ function weeklyAggregate(s,monday,today){
  for(let d=monday;d<=end&&d<=today;d=shiftDate(d,1)){
   if(d<s.started)continue;
   const day=s.days[d];if(!Array.isArray(day?.drills))continue;
-  daysRecorded++;const total=day.drills.length,done=day.drills.filter(r=>day.done?.[r.id]).length;
-  drillsCompleted+=done;drillsApplicable+=total;if(dayWon(done,total))wins++;
+  daysRecorded++;const {total,done,won}=counts(day);
+  drillsCompleted+=done;drillsApplicable+=total;if(won)wins++;
  }
  const closed=s.matches?.[monday]??closedWeek(s.days,monday,today,s.started);
  return {week:monday,wins,daysRecorded,drillsCompleted,drillsApplicable,restDays:closed?.rest.length??0,matchWon:closed?closed.won:null};
@@ -24,6 +24,7 @@ export function validSummaryEndpoint(value){
 // Persist the attempt before POSTing. An opaque no-cors response is not a
 // delivery receipt. There is no retry loop or child-facing notification.
 export async function sendWeeklySummary(s,today,{fetcher=fetch,persist}={}){
+ if(datePaused(s,today))return {state:s,status:'date-paused'};
  const config=s.summary;
  if(!config?.enabled||!validSummaryEndpoint(config.endpoint)||typeof config.token!=='string'||config.token.length<20)return {state:s,status:'not-configured'};
  if(s.lastSummaryAttemptOn===today)return {state:s,status:'already-attempted'};

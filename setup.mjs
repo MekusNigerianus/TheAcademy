@@ -1,6 +1,7 @@
 import {STATS} from './engine.mjs';
 import {validDate,normalizeDays} from './calendar.mjs';
 import {shiftDate} from './progression.mjs';
+import {normalizeVerification,startedDay,datePaused,required} from './integrity.mjs';
 const GROUPS=['Morning','After school','Evening'];
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const has=(x,k)=>Object.hasOwn(x,k);
@@ -16,11 +17,12 @@ function safeUrl(value){
 }
 function routines(items){
  assert(Array.isArray(items)&&items.length<=100,'Routines must be a list of up to 100 drills.');
- return unique(items.map(item=>{
+ const parsed=unique(items.map(item=>{
   assert(record(item)&&safeId(item.id)&&nonempty(item.label)&&GROUPS.includes(item.group)&&STATS.includes(item.stat),'Invalid drill in family setup.');
   const days=normalizeDays(item.days);
-  return {id:item.id,label:item.label.trim(),group:item.group,stat:item.stat,schoolOnly:item.schoolOnly===true,...(time(item.time)?{time:item.time}:{}),...(days?{days}:{})};
+  return {id:item.id,label:item.label.trim(),group:item.group,stat:item.stat,schoolOnly:item.schoolOnly===true,...(time(item.time)?{time:item.time}:{}),...(days?{days}:{}),...(item.verification!==undefined?{verification:normalizeVerification(item.verification)}:{})};
  }),'id');
+ assert(parsed.filter(required).length<=2,'Choose confirmation required for at most two drills.');return parsed;
 }
 function events(items){
  assert(Array.isArray(items)&&items.length<=100,'Events must be a list of up to 100 activities.');
@@ -69,11 +71,12 @@ export function parseSetup(input){
  return out;
 }
 export function applySetup(s,input,today){
+ if(datePaused(s,today))throw Error('Correct the device date before changing training settings.');
  const config=parseSetup(input),next=structuredClone(s);
  if(config.routines){
   next.routines=config.routines;
   const day=next.days[today];
-  const started=day&&(Object.values(day.done??{}).some(Boolean)||Object.values(day.awarded??{}).some(Boolean));
+  const started=startedDay(day);
   // Record the effective date of the edited schedule separately from frozen
   // drill snapshots, including when the app stays closed the next few days.
   next.routinesEffectiveFrom=started?shiftDate(today,1):today;
@@ -92,6 +95,6 @@ export function applySetup(s,input,today){
  // A setup imported before today's training begins can refresh today's
  // snapshot. Never alter a snapshot with recorded completions/awards.
  const day=next.days[today];
- if(day&&!Object.values(day.done??{}).some(Boolean)&&!Object.values(day.awarded??{}).some(Boolean))delete next.days[today];
+ if(day&&!startedDay(day)){next.integrityDate=today;delete next.days[today];}
  return next;
 }
