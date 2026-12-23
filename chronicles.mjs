@@ -2,6 +2,7 @@
 // No network requests, extra XP, random reward or penalty for reading.
 import {shiftDate} from './progression.mjs';
 import {dayWon,STATS} from './engine.mjs';
+import {eligibleDrills} from './integrity.mjs';
 import {validDate} from './calendar.mjs';
 import {HAIR} from './review/hero.mjs';
 import {normalizeHero} from './review/hero-options.mjs';
@@ -19,15 +20,15 @@ export function chapterFor(s,monday){
  const stats=new Map();let done=0,total=0,returned=false,earlierLow=false;
  // These are the actual applicable drill snapshots, not today's routine list.
  for(const date of dates){
-  const day=s.days?.[date];if(!Array.isArray(day?.drills)||!day.drills.length)continue;
+  const day=s.days?.[date],drills=eligibleDrills(day);if(!drills.length)continue;
   let n=0;
-  for(const r of day.drills){
+  for(const r of drills){
    const row=stats.get(r.id)??{id:r.id,label:r.label,stat:r.stat,done:0,total:0};
    row.total++;total++;
    if(day.done?.[r.id]===true){row.done++;done++;n++}
    stats.set(r.id,row);
   }
-  if(dayWon(n,day.drills.length)){if(earlierLow)returned=true}else earlierLow=true;
+  if(dayWon(n,drills.length)){if(earlierLow)returned=true}else earlierLow=true;
  }
  const focus=stats.get(s.focusByWeek?.[monday]);
  const best=focus?.done?focus:[...stats.values()].filter(x=>x.done).sort((a,b)=>b.done-a.done||b.done/b.total-a.done/a.total||a.id.localeCompare(b.id))[0];

@@ -3,6 +3,7 @@ import {STATS} from './engine.mjs';
 import {applySetup} from './setup.mjs';
 import {validDate,normalizeDays} from './calendar.mjs';
 import {validatePersonalTasks} from './task-planning.mjs';
+import {validateVerification,validateIntegrityDay,required} from './integrity.mjs';
 
 const ITERATIONS=150000,hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
 const unhex=value=>Uint8Array.from(value.match(/../g),x=>parseInt(x,16));
@@ -36,7 +37,7 @@ export async function changePin(s,oldPin,newPin){
  return {...s,parentPin:await pinRecord(newPin)};
 }
 export function exportBackup(s){return JSON.stringify({academyBackup:1,state:s},null,2)}
-function validDrill(r){return record(r)&&typeof r.id==='string'&&/^[a-zA-Z0-9_-]{1,48}$/.test(r.id)&&!['__proto__','prototype','constructor'].includes(r.id)&&typeof r.label==='string'&&r.label.length<=160&&['Morning','After school','Evening'].includes(r.group)&&STATS.includes(r.stat)&&validRepeatDays(r.days)}
+function validDrill(r){return record(r)&&typeof r.id==='string'&&/^[a-zA-Z0-9_-]{1,48}$/.test(r.id)&&!['__proto__','prototype','constructor'].includes(r.id)&&typeof r.label==='string'&&r.label.length<=160&&['Morning','After school','Evening'].includes(r.group)&&STATS.includes(r.stat)&&validRepeatDays(r.days)&&validateVerification(r)}
 function validRepeatDays(days){try{normalizeDays(days);return days!==null}catch{return false}}
 export function validateBackup(input){
  if(typeof input!=='string'||input.length>6_000_000)throw Error('Backup file is invalid or too large.');
@@ -44,7 +45,10 @@ export function validateBackup(input){
  if(data?.academyBackup!==1||!record(s)||s.version!==1||typeof s.name!=='string'||s.name.length>80||!validDate(s.started)||!Array.isArray(s.routines)||s.routines.length>100||!s.routines.every(validDrill)||!record(s.xp)||!STATS.every(stat=>Number.isFinite(s.xp[stat])&&s.xp[stat]>=0)||!record(s.days)||!record(s.mastered)||!record(s.schoolDays))throw Error('Invalid Academy backup.');
  for(const [date,day] of Object.entries(s.days)){
   if(!validDate(date)||!record(day)||!record(day.done)||!record(day.awarded)||day.drills!==undefined&&(!Array.isArray(day.drills)||!day.drills.every(validDrill))||day.schedule!==undefined&&(!Array.isArray(day.schedule)||!day.schedule.every(validDrill)))throw Error('Invalid day history in backup.');
+  validateIntegrityDay(day);
  }
+ if(s.integrityDate!==undefined&&!validDate(s.integrityDate))throw Error('Invalid training date in backup.');
+ if(s.routines.filter(required).length>2)throw Error('Too many required coach checks.');
  if(s.routinesEffectiveFrom!==undefined&&!validDate(s.routinesEffectiveFrom))throw Error('Invalid effective routine date in backup.');
  validatePersonalTasks(s.personalTasks);
  if(s.parentPin!==undefined&&!validPinRecord(s.parentPin))throw Error('Invalid parent PIN record.');

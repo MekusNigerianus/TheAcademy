@@ -1,4 +1,4 @@
-import {load,save,dateKey,applicable,progress,toggle,advanceDay,KEY} from './state.mjs';
+import {load,save,dateKey,applicable,progress,toggle,advanceDay,KEY,integrityAction} from './state.mjs';
 import {rating,STATS} from './engine.mjs';
 import {addTask,setTaskStep,chooseNextFocus,TEMPLATES} from './learning.mjs';
 import {startTimer,updateTimer,remainingSeconds,finishTimer,extendTimer} from './focus-timer.mjs';
@@ -20,6 +20,8 @@ import {openParent} from './parent-ui.mjs';
 import {openDrawing} from './drawing.mjs';
 import {visiblePersonalTasks,setPersonalDone,setProjectStep} from './task-planning.mjs';
 import {personalTaskPanel,personalProjectCard,personalGoalPanel,openPersonal} from './personal-ui.mjs';
+import {drillRow,openIntegrity,currentTime,tickIntegrityTimer} from './integrity-ui.mjs';
+import {datePaused,entry,needsWindow,eligibleDrills,verification} from './integrity.mjs';
 const root=document.querySelector('#screen'),nav=document.querySelector('#tabs'),modal=document.querySelector('#modal'),status=document.querySelector('#status');
 let s;
 try{s=load()}catch(error){root.textContent='Saved progress could not be read. Your data has not been overwritten.';throw error}
@@ -42,8 +44,8 @@ const scene=name=>'<div class="scene"><img src="'+environmentURL(name)+'" alt=""
 const statCard=()=>'<section class="panel hero-card"><div class="portrait">'+hero('stat-hero')+'</div><div><p class="kicker">'+avatar.position+'</p><div class="rating">'+progress(s,date).ovr+' OVR</div><div class="ratings">'+STATS.map(stat=>'<div class="stat-number">'+Math.round(rating(s.xp[stat]))+' <small>'+stat+'</small></div>').join('')+'</div></div></section>';
 function banner(){return '<section class="hero-banner">'+scene(theme)+'<div class="banner-copy"><p class="kicker">'+esc(s.season?.name||'Training camp')+'</p><h1>Ready to train?</h1><p>Small steps. Stronger habits.</p></div><div class="banner-hero">'+hero('banner-hero',{background:false})+'</div></section>'}
 function today(){
- const p=progress(s,date),forecast=s.weather?.today?.date===date?s.weather.today:null,advice=weatherAdvice(forecast),icons={cloud:'☁',sun:'☀',cold:'❄',rain:'☂',snow:'❄'},events=eventsOn(s,date),early=earlyDismissal(s,date);
- return banner()+(!isSchoolDay(s,date)?'<div class="notice">No school today</div>':early?'<div class="notice">Early dismissal · '+timeLabel(early)+'</div>':'')+'<div class="two-column task-layout"><div class="cards"><section class="panel"><div class="section-title"><h2>Today’s drills</h2><strong>'+p.done+' / '+p.total+'</strong></div><div class="progress-track" role="progressbar" aria-label="Daily training progress" aria-valuemin="0" aria-valuemax="'+Math.max(1,p.total)+'" aria-valuenow="'+p.done+'"><div class="progress-fill" style="width:'+(p.total?p.done/p.total*100:0)+'%"></div></div>'+(p.won?'<p class="complete">Training complete! Enjoy your day.</p>':p.total?'<p class="muted">A win takes 70% of your drills.</p>':'<p>Nothing scheduled. Enjoy your day.</p>')+'</section>'+groups.map(group=>{const ds=applicable(s,date).filter(d=>d.group===group);return '<details data-group="'+group+'" '+(open.has(group)?'open':'')+'><summary><strong>'+group+'</strong><span>'+ds.filter(d=>s.days[date]?.done[d.id]).length+'/'+ds.length+'</span></summary>'+ds.map(d=>'<label class="drill"><input id="drill-'+esc(d.id)+'" type="checkbox" data-drill="'+esc(d.id)+'" '+(s.days[date]?.done[d.id]?'checked':'')+'><span class="label">'+esc(d.label)+(d.time?' <small>'+timeLabel(d.time)+'</small>':'')+'</span><small>'+(s.mastered[d.id]?'Mastered':esc(d.stat))+'</small></label>').join('')+(ds.length?'':'<p class="muted empty">No drills in this group.</p>')+'</details>'}).join('')+'<section class="panel"><div class="section-title"><h2>Today’s weather</h2><strong>'+(forecast?icons[advice.icon]+' '+Math.round(forecast.lowF)+'°F':'—')+'</strong></div><p>'+esc(forecast?advice.advice:weatherMessage||advice.advice)+'</p></section><section class="panel"><h2>Schedule</h2><div class="schedule">'+(events.length?events.map(e=>'<span class="pill">'+timeLabel(e.time)+' · '+esc(e.label)+'</span>').join(''):'<p class="muted">No activities scheduled.</p>')+'</div></section>'+statCard()+'</div><div class="cards">'+personalTaskPanel(s,date,archiveOpen)+visiblePersonalTasks(s,date,'project').map(t=>personalProjectCard(t,date)).join('')+personalGoalPanel(s,date)+'</div></div>';
+ const p=progress(s,date),day=s.days[date],pending=applicable(s,date).filter(r=>entry(day,r.id).pending).length,paused=datePaused(s,date),forecast=s.weather?.today?.date===date?s.weather.today:null,advice=weatherAdvice(forecast),icons={cloud:'☁',sun:'☀',cold:'❄',rain:'☂',snow:'❄'},events=eventsOn(s,date),early=earlyDismissal(s,date);
+ return banner()+(paused?'<div class="notice">Check the device date. Training progress is saved; scoring is paused until the date is corrected.</div>':'')+(!isSchoolDay(s,date)?'<div class="notice">No school today</div>':early?'<div class="notice">Early dismissal · '+timeLabel(early)+'</div>':'')+'<div class="two-column task-layout"><div class="cards"><section class="panel"><div class="section-title"><h2>Today’s drills</h2><strong>'+p.done+' / '+p.total+'</strong></div><div class="progress-track" role="progressbar" aria-label="Daily training progress" aria-valuemin="0" aria-valuemax="'+Math.max(1,p.total)+'" aria-valuenow="'+p.done+'"><div class="progress-fill" style="width:'+(p.total?p.done/p.total*100:0)+'%"></div></div>'+(p.won?'<p class="complete">Training complete! Enjoy your day.</p>':p.total?'<p class="muted">A win takes 70% of your drills.</p>':'<p>Nothing scheduled. Enjoy your day.</p>')+(pending?'<p class="integrity-pending">'+pending+' waiting for a coach check. Carry on with your day.</p>':'')+'</section>'+groups.map(group=>{const ds=applicable(s,date).filter(d=>d.group===group&&!entry(day,d.id).neutral);return '<details data-group="'+group+'" '+(open.has(group)?'open':'')+'><summary><strong>'+group+'</strong><span>'+ds.filter(d=>s.days[date]?.done[d.id]).length+'/'+ds.length+'</span></summary>'+ds.map(d=>drillRow(s,date,d)).join('')+(ds.length?'':'<p class="muted empty">No drills in this group.</p>')+'</details>'}).join('')+'<section class="panel"><div class="section-title"><h2>Today’s weather</h2><strong>'+(forecast?icons[advice.icon]+' '+Math.round(forecast.lowF)+'°F':'—')+'</strong></div><p>'+esc(forecast?advice.advice:weatherMessage||advice.advice)+'</p></section><section class="panel"><h2>Schedule</h2><div class="schedule">'+(events.length?events.map(e=>'<span class="pill">'+timeLabel(e.time)+' · '+esc(e.label)+'</span>').join(''):'<p class="muted">No activities scheduled.</p>')+'</div></section>'+statCard()+'</div><div class="cards">'+personalTaskPanel(s,date,archiveOpen)+visiblePersonalTasks(s,date,'project').map(t=>personalProjectCard(t,date)).join('')+personalGoalPanel(s,date)+'</div></div>';
 }
 function timerPanel(){
  const timer=s.timer;
@@ -52,7 +54,8 @@ function timerPanel(){
 function homework(){
  const stage=activeStage(s,date);if(stage<2)return '<section class="panel"><h1>Homework helper</h1><p>Unlocks on day 7. For now, focus on your routines.</p></section>';
  const tasks=(s.tasks??[]).filter(t=>!t.completedDate||t.completedDate===date);
- const taskCards=tasks.map(t=>{const done=t.steps.filter(st=>st.done).length;return '<section class="panel"><div class="section-title"><h2>'+esc(t.title)+'</h2><strong>'+done+'/'+t.steps.length+'</strong></div><div class="progress-track"><div class="progress-fill" style="width:'+done/t.steps.length*100+'%"></div></div>'+t.steps.map(st=>'<label class="drill"><input type="checkbox" data-task="'+esc(t.id)+'" data-step="'+esc(st.id)+'" '+(st.done?'checked':'')+'><span class="label">'+esc(st.label)+(st.date?' <small>'+esc(st.date)+'</small>':'')+'</span></label>').join('')+(done===t.steps.length?'<p class="complete">Homework drill complete.</p>':'')+'</section>'}).join('');
+ const linked=applicable(s,date).find(r=>r.id===(s.homeworkDrillId??'homework')),homeworkDone=linked&&s.days[date]?.done[linked.id],homeworkPending=linked&&entry(s.days[date],linked.id).pending;
+ const taskCards=tasks.map(t=>{const done=t.steps.filter(st=>st.done).length;return '<section class="panel"><div class="section-title"><h2>'+esc(t.title)+'</h2><strong>'+done+'/'+t.steps.length+'</strong></div><div class="progress-track"><div class="progress-fill" style="width:'+done/t.steps.length*100+'%"></div></div>'+t.steps.map(st=>'<label class="drill"><input type="checkbox" data-task="'+esc(t.id)+'" data-step="'+esc(st.id)+'" '+(st.done?'checked':'')+'><span class="label">'+esc(st.label)+(st.date?' <small>'+esc(st.date)+'</small>':'')+'</span></label>').join('')+(done===t.steps.length?'<p class="complete">'+(homeworkDone?'Homework drill complete.':homeworkPending?'Assignment complete. Ready for a coach check.':linked?'Assignment complete. Check your drill in Today.':'Assignment complete.')+'</p>':'')+'</section>'}).join('');
  return '<div class="section-title"><div><h1>Homework helper</h1><p>One step at a time.</p></div>'+arrow('+ Project','data-personal-add="project" class="primary"')+'</div><div class="two-column task-layout"><div class="cards">'+taskCards+'<section class="panel"><h2>New assignment</h2><form id="task-form">'+field('Task name',textInput('title','','required maxlength="160"'))+field('Template',selectInput('template',[['homework','Homework'],['test','Test prep'],['project','Project']],'homework'))+(stage>=4?field('Due date (optional)',textInput('due','','type="date" min="'+date+'"'))+check('plan','Spread steps across days',false):'')+'<button class="primary" type="submit">Add task</button></form></section></div><div class="cards">'+visiblePersonalTasks(s,date,'project').map(t=>personalProjectCard(t,date,true)).join('')+(stage>=3?timerPanel():'<section class="panel"><h2>Focus timer</h2><p>Unlocks on day 14.</p></section>')+'<section class="panel"><h2>Plan ahead</h2><p>'+(stage>=4?'Set a due date when adding a task to spread its steps across the days.':'Unlocks on day 28.')+'</p></section></div></div>';
 }
 const glyphs={Today:'<path d="M4 10l8-7 8 7v11H4zM9 21v-8h6v8"/>',Homework:'<path d="M4 5h7c1 0 2 1 2 2v14c-1-2-3-2-5-2H4zM13 7c0-1 1-2 2-2h5v14h-3c-2 0-3 1-4 2"/>',Hero:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2c0-4 3-6 8-6s8 2 8 6v2"/>',Match:'<path d="M7 3h10v7c0 4-2 6-5 6s-5-2-5-6zM7 5H3v3c0 3 2 4 4 4M17 5h4v3c0 3-2 4-4 4M12 16v4M8 21h8"/>'};
@@ -100,10 +103,10 @@ function celebrate(){
 modal.addEventListener('cancel',e=>{if(modal.querySelector('[data-continue]'))e.preventDefault()});
 modal.addEventListener('close',()=>{if(s.parentPin)celebrate()});
 async function refreshExternal(){
- if(!s.parentPin)return;
+ if(!s.parentPin||datePaused(s,dateKey()))return;
  const d=dateKey(),loc=s.weather,key=d+':'+loc?.latitude+':'+loc?.longitude;
  if(Number.isFinite(loc?.latitude)&&Number.isFinite(loc?.longitude)&&loc.today?.date!==d&&weatherRequest!==key){
-  weatherRequest=key;try{const forecast=await fetchForecast(loc,d);if(dateKey()===d&&s.weather?.latitude===loc.latitude&&s.weather?.longitude===loc.longitude){commit(applyForecast(s,d,forecast));weatherMessage='';if(tab==='Today'&&!modal.open)render()}}
+  weatherRequest=key;try{const forecast=await fetchForecast(loc,d);if(dateKey()===d&&!datePaused(s,d)&&s.weather?.latitude===loc.latitude&&s.weather?.longitude===loc.longitude){commit(applyForecast(s,d,forecast));weatherMessage='';if(tab==='Today'&&!modal.open)render()}}
   catch{weatherMessage='Weather temporarily unavailable. Check outside before heading out.';if(tab==='Today'&&!modal.open)render()}
  }
  // Persist the daily attempt before the asynchronous POST; never overwrite later edits.
@@ -125,6 +128,7 @@ logo.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&!e.repeat)
 document.body.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled||modal.contains(b)||!s.parentPin)return;const d=b.dataset;
  try{
+  if(d.integrityDrill){if(dateKey()!==date){render();showStatus('The training day changed. Please try again.');return}openIntegrity({modal,getState:()=>s,commit,render,close:closeDialog,date:dateKey,stage:()=>activeStage(s,date),showStatus},d.integrityDrill);return}
   if(d.personalAdd||d.personalEdit||d.personalProgress){
    openPersonal({modal,getState:()=>s,commit,date:dateKey,render,close:closeDialog},d.personalAdd?'add':d.personalProgress?'progress':'edit',d.personalAdd||d.personalProgress||d.personalEdit);return
   }
@@ -142,10 +146,15 @@ document.body.addEventListener('click',e=>{
 root.addEventListener('change',e=>{
  const el=e.target;
  try{
-  if(el.dataset.drill)commit(toggle(s,date,el.dataset.drill));
+  if(el.dataset.drill){
+   if(dateKey()!==date){render();showStatus('The training day changed. Please try again.');return}
+   const r=applicable(s,date).find(r=>r.id===el.dataset.drill);
+   if(el.checked&&r&&needsWindow(s.days[date],r,currentTime())){render();openIntegrity({modal,getState:()=>s,commit,render,close:closeDialog,date:dateKey,stage:()=>activeStage(s,date),showStatus},r.id);return}
+   commit(toggle(s,date,el.dataset.drill,{at:Date.now()}));
+  }
   else if(el.dataset.personalOnce)commit(setPersonalDone(s,date,el.dataset.personalOnce,el.checked));
   else if(el.dataset.personalProject)commit(setProjectStep(s,date,el.dataset.personalProject,el.dataset.personalStep,el.checked));
-  else if(el.dataset.step)commit(setTaskStep(s,date,el.dataset.task,el.dataset.step,el.checked));
+  else if(el.dataset.step){if(dateKey()!==date){render();showStatus('The training day changed. Please try again.');return}commit(setTaskStep(s,date,el.dataset.task,el.dataset.step,el.checked,{at:Date.now()}));}
   else if(el.id==='chapter-week'){if(chapterWeeks(s,date).includes(el.value))selectedChapter=el.value;}
   else if(el.dataset.avatar){const key=el.dataset.avatar;updateAvatar({[key]:el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value})}
   else return;
@@ -158,6 +167,7 @@ root.addEventListener('submit',e=>{
 });
 function tick(){
  if(!s.parentPin)return;
+ tickIntegrityTimer();
  const h=new Date().getHours(),period=groups[h<12?0:h<17?1:2],d=dateKey();if(lastPeriod!==d+period&&!modal.open){render();refreshExternal()}
  const next=updateTimer(s.timer,Date.now());
  if(next!==s.timer){try{commit({...s,timer:next});if(tab==='Homework'&&!modal.open)render();if(s.sounds===true&&next.status==='time')playTimeSound()}catch(err){errorMessage(err)}}

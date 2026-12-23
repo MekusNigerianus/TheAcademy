@@ -418,6 +418,8 @@ def check_task_manager(browser, width, height):
     page.locator('details[data-group="After school"] summary').click()
     page.locator(f'#drill-{rid}').check()
     prior=saved()["days"]["2026-12-21"]
+    # The only allowed rollover change is expiry of a transient log-batch marker.
+    prior.pop("integrityBatch",None)
     page.clock.fast_forward(24*60*60*1000)
     page.reload()
     expect(page.get_by_text("No school today")).to_be_visible()
@@ -564,6 +566,141 @@ def check_manga_story(browser, width, height):
     print(f"PASS: {width}x{height} actual closed-week manga, recovery and drill counts, wardrobe, local paintings and archive")
     page.close()
 
+def check_integrity(browser,width,height):
+    context=browser.new_context(viewport={"width":width,"height":height},timezone_id="UTC",device_scale_factor=1,has_touch=True,reduced_motion="reduce")
+    page=context.new_page();errors=[];external=[]
+    page.on("pageerror",lambda exc:errors.append(str(exc)))
+    page.on("request",lambda req:external.append(req.url) if not req.url.startswith(BASE+"/") else None)
+    now=START+timedelta(hours=10); day="2026-12-21"
+    page.clock.install(time=now);page.clock.pause_at(now+timedelta(seconds=1))
+    def drill(id,label,group,stat,verification=None):
+        return {"id":id,"label":label,"group":group,"stat":stat,**({"verification":verification} if verification else {})}
+    setup={"academySetup":1,"routines":[
+        drill("wake","Make my bed","Morning","PAC"),
+        drill("teeth","Brush teeth","Morning","DEF"),
+        drill("bag","Pack school bag","Morning","DEF",{"method":"coach","mode":"review"}),
+        drill("homework","Complete homework","After school","VIS",{"method":"steps","steps":["Check assignments","Gather materials","Finish assignments","Review and pack"]}),
+        drill("piano","Piano practice","After school","TEC",{"method":"time","target":15}),
+        drill("play","Active play","After school","STA"),
+        drill("read","Read a book","Evening","IQ"),
+        drill("screens","Put screens away","Evening","DEF",{"method":"coach","mode":"required","window":["19:30","21:00"]})
+    ],"season":{"stageOverride":4}}
+    def state():return page.evaluate("JSON.parse(localStorage.getItem('academy.v1'))")
+    def score():return page.locator(".cards > .panel").first.locator("strong").inner_text()
+    def modal_capture(name):
+        page.evaluate("document.fonts.ready")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.locator("#modal").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        assert page.locator("#modal").evaluate("el=>el.getBoundingClientRect().bottom<=innerHeight+1")
+        page.screenshot(path=str(OUT/f"integrity-{name}-{width}x{height}.png"))
+    def group(name):
+        d=page.locator(f'details[data-group="{name}"]')
+        if d.get_attribute("open") is None:d.locator("summary").click()
+    def coach_tab(view):
+        page.locator('[data-parent-tab="Training integrity"]').click()
+        if view!="settings":page.locator(f'[data-action="integrity-tab"][data-view="{view}"]').click()
+    try:
+        page.goto(BASE+"/");setup_profile(page,setup)
+        for _ in range(3):
+            expect(page.locator('#modal [data-continue]')).to_be_visible()
+            page.locator('#modal [data-continue]').click()
+        parent_access(page);coach_tab("settings")
+        page.locator('[data-action="integrity-select"][data-index="4"]').click()
+        expect(page.locator('select[name="method"]')).to_have_value("time")
+        page.locator('input[name="target"]').fill("15")
+        page.locator('form[data-parent-form="integrity"] button[type="submit"]').click()
+        expect(page.get_by_role("status").filter(has_text="Saved on this device.")).to_be_visible()
+        modal_capture("coach-time")
+        page.locator('[data-action="integrity-select"][data-index="7"]').click()
+        expect(page.locator('select[name="mode"]')).to_have_value("required")
+        assert page.locator('form[data-parent-form="integrity"]').evaluate("el=>Array.from(el.querySelectorAll('label,select,input,button')).filter(x=>x.getClientRects().length).every(x=>x.getBoundingClientRect().left>=el.getBoundingClientRect().left-1 && x.getBoundingClientRect().right<=el.getBoundingClientRect().right+1)")
+        modal_capture("coach-options")
+        # Verify method switching and prospective settings do not corrupt existing values.
+        page.locator('select[name="method"]').select_option("steps")
+        expect(page.locator('textarea[name="steps"]')).to_be_visible()
+        page.locator('select[name="method"]').select_option("coach")
+        expect(page.locator('select[name="mode"]')).to_have_value("required")
+        page.locator('[data-action="exit"]').click()
+        group("Morning");group("After school");group("Evening")
+        page.locator("#drill-wake").check()
+        assert state()["xp"]["PAC"]==5
+        page.locator("#drill-wake").uncheck()
+        assert state()["xp"]["PAC"]==0
+        page.locator("#drill-wake").check()
+        page.locator("#drill-teeth").check()
+        page.locator('[data-integrity-drill="bag"]').click()
+        assert score()=="3 / 8"
+        assert state()["days"][day]["integrityQuick"] is True
+        page.screenshot(path=str(OUT/f"integrity-today-{width}x{height}.png"),full_page=True)
+        page.locator('[data-integrity-drill="piano"]').click()
+        modal_capture("timer")
+        page.locator('[data-integrity-action="timer-start"]').click()
+        page.clock.fast_forward(901000)
+        expect(page.locator("#integrity-timer")).to_have_text("TIME!")
+        assert state()["xp"]["TEC"]==0
+        page.locator('input[name="minutes"]').fill("15")
+        page.locator('form[data-integrity-minutes] button[type="submit"]').click()
+        assert state()["xp"]["TEC"]==5
+        page.locator('[data-integrity-drill="piano"]').click()
+        page.locator('input[name="minutes"]').fill("7")
+        page.locator('form[data-integrity-minutes] button[type="submit"]').click()
+        assert state()["xp"]["TEC"]==0 and score()=="3 / 8"
+        page.locator('[data-integrity-drill="homework"]').click()
+        page.locator('[data-integrity-step="0"]').check();page.locator('[data-integrity-step="1"]').check()
+        modal_capture("steps")
+        expect(page.locator('[data-integrity-action="finish"]')).to_be_disabled()
+        page.locator('[data-integrity-step="2"]').check();page.locator('[data-integrity-step="3"]').check()
+        assert state()["xp"]["VIS"]==0
+        page.locator('[data-integrity-action="finish"]').click()
+        assert score()=="4 / 8" and state()["xp"]["VIS"]==5
+        page.locator('[data-integrity-drill="homework"]').click()
+        page.locator('[data-integrity-step="3"]').uncheck()
+        page.locator('[data-integrity-action="close"]').click()
+        assert score()=="3 / 8" and state()["xp"]["VIS"]==0
+        page.locator('[data-integrity-drill="screens"]').click()
+        modal_capture("window")
+        page.locator('[data-integrity-action="window"]').first.click()
+        modal_capture("ready")
+        page.locator('[data-integrity-action="claim"]').click()
+        expect(page.get_by_text("1 waiting for a coach check. Carry on with your day.")).to_be_visible()
+        assert score()=="3 / 8"
+        page.screenshot(path=str(OUT/f"integrity-pending-{width}x{height}.png"),full_page=True)
+        page.reload()
+        expect(page.get_by_text("1 waiting for a coach check. Carry on with your day.")).to_be_visible()
+        parent_access(page);coach_tab("checkins")
+        modal_capture("coach-checkins")
+        page.locator('[data-action="integrity-review"]').click()
+        assert state()["days"][day]["integrity"]["bag"]["review"]=="reviewed"
+        page.locator('[data-action="integrity-not-yet"]').click()
+        assert not state()["days"][day]["integrity"]["screens"].get("pending")
+        page.locator('[data-action="exit"]').click()
+        group("Evening");page.locator('[data-integrity-drill="screens"]').click()
+        expect(page.locator('[data-integrity-action="claim"]')).to_be_visible()
+        page.locator('[data-integrity-action="claim"]').click()
+        parent_access(page);coach_tab("checkins")
+        page.locator('[data-action="integrity-confirm"]').click()
+        assert state()["days"][day]["done"]["screens"] is True
+        page.locator('[data-action="integrity-tab"][data-view="weekly"]').click()
+        modal_capture("weekly")
+        page.locator('[data-action="exit"]').click()
+        group("Evening");page.locator('[data-integrity-drill="screens"]').click()
+        page.locator('[data-integrity-action="undo"]').click()
+        page.locator('[data-integrity-drill="screens"]').click()
+        page.locator('[data-integrity-action="claim"]').click()
+        before=state()["xp"].copy()
+        page.clock.fast_forward(24*60*60*1000)
+        page.reload()
+        assert state()["days"][day]["integrity"]["screens"]["neutral"] is True
+        assert state()["xp"]==before
+        page.clock.set_system_time(now+timedelta(hours=1));page.reload()
+        expect(page.get_by_text("Check the device date.",exact=False)).to_be_visible()
+        group("Morning");expect(page.locator("#drill-wake")).to_be_disabled()
+        assert state()["xp"]==before
+        assert not errors,errors
+        assert not external,external
+        print(f"PASS: Training Integrity {width}x{height}, settings, XP correction, timer, milestones, windows, PIN coach review/confirmation, reload, pending expiry, rollback, no external requests/page errors")
+    finally:context.close()
+
 def check_offline(browser):
     # This HTTPS server uses a disposable self-signed test-only certificate.
     # The browser launch flag is limited to this test environment.
@@ -584,7 +721,7 @@ def check_offline(browser):
             page.clock.install(time=START)
             page.clock.pause_at(START+timedelta(seconds=1))
             page.goto(f"https://localhost:{secure.server_port}/")
-            setup_profile(page)
+            setup_profile(page,{"academySetup":1,"routines":FIXTURE["routines"]+[{"id":"piano","label":"Piano practice","group":"After school","stat":"TEC","verification":{"method":"time","target":15}},{"id":"screens","label":"Put screens away","group":"Evening","stat":"DEF","verification":{"method":"coach","mode":"required"}}]})
             page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=30000)
             page.locator("#drill-wake").check()
             page.locator('[data-tab="Hero"]').click()
@@ -605,8 +742,23 @@ def check_offline(browser):
             expect(page.locator("#drill-wake")).to_be_checked()
             page.locator("#drill-teeth").check()
             expect(page.locator("#drill-teeth")).to_be_checked()
+            page.locator('details[data-group="After school"] summary').click()
+            page.locator('[data-integrity-drill="piano"]').click()
+            page.locator('input[name="minutes"]').fill("15")
+            page.locator('form[data-integrity-minutes] button[type="submit"]').click()
+            page.locator('details[data-group="Evening"] summary').click()
+            page.locator('[data-integrity-drill="screens"]').click()
+            page.locator('[data-integrity-action="claim"]').click()
+            parent_access(page)
+            page.locator('[data-parent-tab="Training integrity"]').click()
+            page.locator('[data-action="integrity-tab"][data-view="checkins"]').click()
+            page.locator('[data-action="integrity-confirm"]').click()
+            page.locator('[data-action="exit"]').click()
+            page.reload()
+            assert page.evaluate("JSON.parse(localStorage.getItem('academy.v1')).days['2026-12-21'].done.piano === true")
+            assert page.evaluate("JSON.parse(localStorage.getItem('academy.v1')).days['2026-12-21'].done.screens === true")
             assert page.evaluate("""async () => {
-              for (const file of ["fonts/Bangers-Regular.ttf", "fonts/Nunito-Variable.ttf", "fonts/fonts.css", "art/environments.mjs", "task-planning.mjs", "personal-ui.mjs", "review/accessory-art.mjs", "art/environments/academy.webp", "art/environments/dojo-village.webp", "art/environments/cyber-city.webp", "art/environments/sky-isles.webp", "art/environments/star-forge.webp"]) {
+              for (const file of ["fonts/Bangers-Regular.ttf", "fonts/Nunito-Variable.ttf", "fonts/fonts.css", "art/environments.mjs", "task-planning.mjs", "personal-ui.mjs", "integrity.mjs", "integrity-ui.mjs", "integrity-coach.mjs", "review/accessory-art.mjs", "art/environments/academy.webp", "art/environments/dojo-village.webp", "art/environments/cyber-city.webp", "art/environments/sky-isles.webp", "art/environments/star-forge.webp"]) {
                 if (!(await fetch(file)).ok) return false;
               }
               return true;
@@ -630,7 +782,7 @@ def check_offline(browser):
             }""")
             capture_chapter(page, "manga-offline.png")
             context.close()
-            print("PASS: HTTPS service worker installation, offline reload, local fonts, all five paintings, local routine and personal task completion, offline persistence and manga")
+            print("PASS: HTTPS service worker installation, offline reload, local fonts, all five paintings, local routine and personal task completion, offline persistence, Training Integrity and manga")
         finally:
             secure.shutdown()
 
@@ -639,13 +791,12 @@ try:
         browser = playwright.chromium.launch(args=["--ignore-certificate-errors"], **({"executable_path": os.environ["CHROMIUM_EXECUTABLE"]} if os.environ.get("CHROMIUM_EXECUTABLE") else {}))
         failures=[]
         for size in [(820,1180), (1180,820)]:
-            try:
-                check_page(browser, *size)
-                check_manga_story(browser, *size)
-                check_task_manager(browser, *size)
-            except Exception as exc:
-                failures.append(f"{size}: {exc}")
-                traceback.print_exc()
+            for check in (check_page,check_manga_story,check_task_manager,check_integrity):
+                try:
+                    check(browser,*size)
+                except Exception as exc:
+                    failures.append(f"{size} {check.__name__}: {exc}")
+                    traceback.print_exc()
         try: check_offline(browser)
         except Exception as exc:
             failures.append(f"offline: {exc}")

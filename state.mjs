@@ -6,6 +6,7 @@ import {routineApplies} from './calendar.mjs';
 import {reconcileSeason} from './season.mjs';
 import {reconcileChapters} from './chronicles.mjs';
 import {JACKET} from './weather.mjs';
+import {changeIntegrity,counts,eligibleDrills,closeIntegrityDays,datePaused,verification} from './integrity.mjs';
 export const KEY='academy.v1';
 export const defaults=[
 {id:'wake',label:'Get up and make bed',group:'Morning',stat:'PAC'},
@@ -26,12 +27,20 @@ export function applicable(s,date){
  if(s.weather?.today?.date===date&&jacketRequired(s.weather.today)&&!drills.some(r=>r.id===JACKET.id))drills.push({...JACKET});
  return drills;
 }
-export function progress(s,date){const drills=applicable(s,date),day=s.days[date]??{done:{}};const done=drills.filter(r=>day.done[r.id]).length;return {done,total:drills.length,won:dayWon(done,drills.length),ovr:Math.round(overall(s.xp))}}
-export function toggle(s,date,id){const r=applicable(s,date).find(r=>r.id===id);if(!r)return s;const next=structuredClone(s);const day=next.days[date]??={done:{},awarded:{}};day.drills??=structuredClone(applicable(s,date));day.done[id]=!day.done[id];if(day.done[id]&&!day.awarded[id]){next.xp[r.stat]+=drillXP({mastered:!!next.mastered[id],focus:next.focusByWeek?.[mondayOf(date)]===id});day.awarded[id]=true}return next}
+export function progress(s,date){const day=s.days[date];const drills=day?.drills?eligibleDrills(day):applicable(s,date);const {done,total,won}=counts(day,drills);return {done,total,won,ovr:Math.round(overall(s.xp))}}
+export function integrityAction(s,date,id,action,options={}){
+ if(datePaused(s,date)||!applicable(s,date).some(r=>r.id===id))return s;
+ const next=beginDay(s,date);return changeIntegrity(next,date,id,action,options);
+}
+export function toggle(s,date,id,options={}){
+ const r=applicable(s,date).find(r=>r.id===id);if(!r||verification(r).method!=='self')return s;
+ return integrityAction(s,date,id,s.days[date]?.done[id]?'undo':'claim',options);
+}
 
 export function beginDay(s,date){
-  if(s.days[date]?.drills)return s;
-  const next=structuredClone(s);
+  if(datePaused(s,date)||s.days[date]?.drills)return s;
+  const next=structuredClone(closeIntegrityDays(s,date));
+  next.integrityDate=date;
   const day=next.days[date]??={done:{},awarded:{}};
   day.drills=structuredClone(applicable(s,date));
   day.schedule=structuredClone(s.routines);
@@ -48,8 +57,9 @@ export function awardMastery(s,today){
 
  // Fill gaps only when a prior snapshot establishes the routine schedule.
 export function advanceDay(s,today){
+  if(datePaused(s,today))return s;
   const last=Object.keys(s.days).filter(d=>d<today&&Array.isArray(s.days[d].drills)).sort().at(-1);
-  let next=s;
+  let next=closeIntegrityDays(s,today);
   if(last && Array.isArray(s.days[last].schedule)){
     for(let d=shiftDate(last,1);d<today;d=shiftDate(d,1)){
       if(!next.days[d]){
