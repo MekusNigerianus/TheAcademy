@@ -67,9 +67,9 @@ function setDone(next,day,r,date,a,done){
 function batchLog(day,id,at,a){
  if(a.logged||!Number.isFinite(at)||at<0)return;
  a.logged=true;
- const prev=day.integrityBatch;
- const batch=prev&&at>=prev.at&&at-prev.at<=30000?{at:prev.at,ids:[...new Set([...prev.ids,id])]}:{at,ids:[id]};
- if(batch.ids.length>=3){day.integrityQuick=true;delete day.integrityBatch}
+ const prev=day.integrityBatch??[];
+ const batch=[...prev.filter(log=>at>=log.at&&at-log.at<=30000&&log.id!==id),{id,at}];
+ if(batch.length>=3){day.integrityQuick=true;delete day.integrityBatch}
  else if(!day.integrityQuick)day.integrityBatch=batch;
 }
 export function changeIntegrity(s,date,id,action,{value,at,source='manual'}={}){
@@ -133,7 +133,7 @@ export function validateVerification(r){
 export function validateIntegrityDay(day){
  if(day.integrityQuick!==undefined&&typeof day.integrityQuick!=='boolean')throw Error('Invalid integrity history.');
  if(day.integrityBatch!==undefined){
-  const b=day.integrityBatch;if(!record(b)||!Number.isFinite(b.at)||b.at<0||!Array.isArray(b.ids)||b.ids.length<1||b.ids.length>2||new Set(b.ids).size!==b.ids.length||!b.ids.every(id=>day.drills?.some(r=>r.id===id)))throw Error('Invalid integrity history.');
+  const b=day.integrityBatch;if(!Array.isArray(b)||b.length<1||b.length>2||!b.every(log=>record(log)&&Number.isFinite(log.at)&&log.at>=0&&day.drills?.some(r=>r.id===log.id))||new Set(b.map(log=>log.id)).size!==b.length)throw Error('Invalid integrity history.');
  }
  if(day.integrity===undefined)return;
  if(!record(day.integrity))throw Error('Invalid integrity history.');

@@ -418,6 +418,8 @@ def check_task_manager(browser, width, height):
     page.locator('details[data-group="After school"] summary').click()
     page.locator(f'#drill-{rid}').check()
     prior=saved()["days"]["2026-12-21"]
+    # The only allowed rollover change is expiry of a transient log-batch marker.
+    prior.pop("integrityBatch",None)
     page.clock.fast_forward(24*60*60*1000)
     page.reload()
     expect(page.get_by_text("No school today")).to_be_visible()
@@ -789,14 +791,12 @@ try:
         browser = playwright.chromium.launch(args=["--ignore-certificate-errors"], **({"executable_path": os.environ["CHROMIUM_EXECUTABLE"]} if os.environ.get("CHROMIUM_EXECUTABLE") else {}))
         failures=[]
         for size in [(820,1180), (1180,820)]:
-            try:
-                check_page(browser, *size)
-                check_manga_story(browser, *size)
-                check_task_manager(browser, *size)
-                check_integrity(browser, *size)
-            except Exception as exc:
-                failures.append(f"{size}: {exc}")
-                traceback.print_exc()
+            for check in (check_page,check_manga_story,check_task_manager,check_integrity):
+                try:
+                    check(browser,*size)
+                except Exception as exc:
+                    failures.append(f"{size} {check.__name__}: {exc}")
+                    traceback.print_exc()
         try: check_offline(browser)
         except Exception as exc:
             failures.append(f"offline: {exc}")

@@ -103,3 +103,9 @@ test('backup validation rejects malformed verification and integrity data, retai
  bad=structuredClone(s);bad.days[date].integrity.practice.neutral=true;assert.throws(()=>validateBackup(exportBackup(bad)));
  bad=structuredClone(s);bad.routines[0].verification={method:'not-real'};assert.throws(()=>validateBackup(exportBackup(bad)));
 });
+test('rolling 30-second conversation marker detects overlapping windows and is purged at rollover',()=>{
+ let s=base(['a','b','c','d'].map(id=>drill(id)));for(const [id,at] of [['a',1000],['b',21000],['c',36000],['d',41000]])s=act(s,id,'claim',undefined,date,at);
+ assert.equal(s.days[date].integrityQuick,true);assert.equal(s.days[date].integrityBatch,undefined);
+ let n=act(base(),'self','claim',undefined,date,1000);const old=structuredClone(n.days[date]);delete old.integrityBatch;
+ n=advanceDay(n,tomorrow);assert.deepEqual(n.days[date],old);
+});
