@@ -7,6 +7,7 @@ import {searchTowns} from './weather.mjs';
 import {validSummaryEndpoint,sendWeeklySummary} from './summary.mjs';
 import {esc,arrow,groups,timeLabel,field,textInput,selectInput,check,saveFile} from './ui.mjs';
 import {readCalendarFeed} from './school-feed.mjs';
+import {normalizeDays} from './calendar.mjs';
 const tabs=['Routines','Schedule','School calendar','Rewards','Season','Sounds','Weather location','Link','Data'];
 const id=()=>crypto.randomUUID();
 const submit=(label='Save')=>'<button type="submit" class="primary">'+label+'</button>';
@@ -15,6 +16,8 @@ const heading=t=>'<h3>'+esc(t)+'</h3>';
 const dataInput=(name,value='',attrs='')=>textInput(name,value,attrs);
 const row=(text,buttons)=>'<div class="admin-row"><div>'+text+'</div><div class="control-row">'+buttons+'</div></div>';
 const boundAction=(action,index,label)=>arrow(label,'data-action="'+action+'" data-index="'+index+'"');
+const weekdays=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const dayPicker=(selected=[])=>'<div class="days-grid" role="group" aria-label="Choose days">'+[1,2,3,4,5,6,0].map(i=>'<label><input type="checkbox" name="days" value="'+i+'" '+(selected.includes(i)?'checked':'')+'>'+weekdays[i]+'</label>').join('')+'</div>';
 const lines=v=>String(v??'').split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
 export function openParent({modal,getState,commit,render,close,refreshExternal,showStatus,date}){
  let tab='Routines',editIndex=null,resetArmed=false,townResults=[],feedResult=null,session=true;
@@ -23,15 +26,16 @@ export function openParent({modal,getState,commit,render,close,refreshExternal,s
  function refresh(message){if(!session||!modal.open)return;renderParent();report(message??'Saved on this device.');render()}
  function exit(){session=false;close();render();refreshExternal()}
  function routineForm(index){const r=s().routines[index]??{id:'',label:'',group:'Morning',stat:'PAC'};
-  return form('routine',heading(index===null?'Add drill':'Edit drill')+field('Drill',dataInput('label',r.label,'required maxlength="160"'))+field('Time of day',selectInput('group',groups,r.group))+field('Stat',selectInput('stat',STATS,r.stat))+field('Time (optional)',dataInput('time',r.time,'type="time"'))+check('schoolOnly','School days only',r.schoolOnly)+submit(index===null?'Add drill':'Save drill'));
+  const repeat=r.days?'custom':r.schoolOnly?'school':'daily';
+  return '<div class="coach-form">'+form('routine',heading(index===null?'Add drill':'Edit drill')+field('Drill name',dataInput('label',r.label,'required maxlength="160"'))+'<div class="coach-fields">'+field('Time of day',selectInput('group',groups,r.group))+field('Stat',selectInput('stat',STATS,r.stat))+field('Time (optional)',dataInput('time',r.time,'type="time"'))+field('Repeats',selectInput('repeat',[['daily','Every day'],['school','School days'],['custom','Specific days']],repeat))+'</div><div data-custom-days '+(repeat==='custom'?'':'hidden')+'><p class="field">Choose days</p>'+dayPicker(r.days??[])+check('skip','Skip school holidays',r.schoolOnly)+'</div>'+submit(index===null?'Add drill':'Save drill')+(index!==null?arrow('Add another drill','data-action="add-routine"'):'') )+'</div>';
  }
  function eventForm(index){const r=s().events?.[index]??{label:'',time:'16:00',days:[],schoolOnly:false};
-  return form('event',heading(index===null?'Add recurring activity':'Edit activity')+field('Activity',dataInput('label',r.label,'required maxlength="160"'))+field('Time',dataInput('time',r.time,'type="time" required'))+'<div class="days-grid">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>'<label><input type="checkbox" name="days" value="'+i+'" '+(r.days.includes(i)?'checked':'')+'>'+d+'</label>').join('')+'</div>'+check('schoolOnly','School days only',r.schoolOnly)+submit(index===null?'Add activity':'Save activity'));
+  return '<div class="coach-form">'+form('event',heading(index===null?'Add recurring activity':'Edit activity')+field('Activity',dataInput('label',r.label,'required maxlength="160"'))+field('Time',dataInput('time',r.time,'type="time" required'))+'<p class="field">Choose days</p>'+dayPicker(r.days)+check('schoolOnly','Skip school holidays',r.schoolOnly)+submit(index===null?'Add activity':'Save activity'))+'</div>';
  }
  function content(){const state=s(),school=state.school??{},season=state.season??{},summary=state.summary??{};
  switch(tab){
-  case 'Routines': return '<p>Changes apply to today if training has not started, otherwise tomorrow. History stays intact.</p>'+state.routines.map((r,i)=>row('<strong>'+esc(r.label)+'</strong><small>'+esc(r.group)+' · '+esc(r.stat)+(r.schoolOnly?' · School only':'')+(state.mastered[r.id]?' · Mastered':'')+'</small>',boundAction('edit',i,'Edit')+boundAction('up',i,'↑')+boundAction('down',i,'↓')+boundAction('remove',i,'Remove'))).join('')+routineForm(editIndex);
-  case 'Schedule':return (state.events??[]).map((r,i)=>row('<strong>'+esc(r.label)+'</strong><small>'+timeLabel(r.time)+' · '+r.days.map(d=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]).join(', ')+'</small>',boundAction('edit',i,'Edit')+boundAction('remove',i,'Remove'))).join('')+eventForm(editIndex)+arrow('Export next 90 days to calendar','data-action="calendar-export"')+'<p class="muted">Private .ics file for importing into Google Calendar. Uses the current activity schedule and school dates, with a 10-minute reminder. Import once to avoid duplicates.</p>';
+  case 'Routines': return '<p>Scored drills apply on selected days. Changes apply today if training has not started, otherwise tomorrow. Previous scores stay intact.</p>'+state.routines.map((r,i)=>row('<strong>'+esc(r.label)+'</strong><small>'+esc(r.group)+' · '+esc(r.stat)+(r.days?' · '+r.days.map(d=>weekdays[d]).join(', '):'')+(r.schoolOnly?' · School days only':'')+(state.mastered[r.id]?' · Mastered':'')+'</small>',boundAction('edit',i,'Edit')+boundAction('up',i,'↑')+boundAction('down',i,'↓')+boundAction('remove',i,'Remove'))).join('')+routineForm(editIndex);
+  case 'Schedule':return '<p>Calendar activities are reminders only. They do not affect XP or the daily score.</p>'+(state.events??[]).map((r,i)=>row('<strong>'+esc(r.label)+'</strong><small>'+timeLabel(r.time)+' · '+r.days.map(d=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]).join(', ')+'</small>',boundAction('edit',i,'Edit')+boundAction('remove',i,'Remove'))).join('')+eventForm(editIndex)+arrow('Export next 90 days to calendar','data-action="calendar-export"')+'<p class="muted">Private .ics file for importing into Google Calendar. Uses the current activity schedule and school dates, with a 10-minute reminder. Import once to avoid duplicates.</p>';
   case 'School calendar':return form('school',field('First day',dataInput('firstDay',school.firstDay,'type="date"'))+field('Last day',dataInput('lastDay',school.lastDay,'type="date"'))+field('Days off (one YYYY-MM-DD per line)','<textarea name="daysOff" rows="4">'+esc((school.daysOff??[]).join('\n'))+'</textarea>')+field('Early dismissals (one date and time per line)','<textarea name="earlyDismissals" rows="3" placeholder="YYYY-MM-DD HH:MM">'+esc(Object.entries(school.earlyDismissals??{}).map(([d,t])=>d+' '+t).join('\n'))+'</textarea>')+field('Optional public HTTPS iCalendar feed',dataInput('feedUrl',school.feedUrl,'type="url" placeholder="https://…"'))+submit())+'<p class="muted">Calendar feeds must allow browser access (CORS). Review suggested days off before importing; dates not identified as holidays are ignored.</p>'+arrow('Review feed','data-action="feed"')+(feedResult?'<section class="panel"><h3>Suggested days off</h3>'+feedResult.dates.map(d=>'<label class="gear-toggle"><input type="checkbox" data-feed-date="'+d+'" checked>'+d+'</label>').join('')+(feedResult.dates.length?arrow('Apply selected dates','data-action="apply-feed" class="primary"'):'<p>No matching all-day school closures found.</p>')+'<p>'+esc(feedResult.note)+'</p></section>':'');
   case 'Rewards':return '<p>Drills earn 5 XP, or 10 for next week’s chosen focus. Mastered drills stop earning XP after a one-time 25 XP bonus. Cosmetics unlock at fixed match wins. No random rewards.</p><p>Lifetime match wins: '+Object.values(state.matches??{}).filter(m=>m.won).length+'</p><h3>Mastered drills</h3>'+(state.routines.filter(r=>state.mastered[r.id]).map(r=>'<p>'+esc(r.label)+' · Mastered</p>').join('')||'<p>None yet. Give habits time.</p>')+form('homework',field('Homework drill to auto-complete',selectInput('homeworkDrillId',[['','Default homework drill'],...state.routines.map(r=>[r.id,r.label])],state.homeworkDrillId??''))+submit());
   case 'Season':return form('season',field('Season name',dataInput('name',season.name??'Training camp','required maxlength="80"'))+field('End date',dataInput('endDate',season.endDate??'','type="date"'))+field('Stage override',selectInput('stageOverride',[[0,'Normal progression'],[1,'Stage 1 minimum'],[2,'Stage 2 minimum'],[3,'Stage 3 minimum'],[4,'Stage 4 minimum']],state.stageOverride??0))+'<p class="muted">An override unlocks tools early. It never removes already available tools.</p>'+submit())+'<p>Progress and unlocked cosmetics carry over between seasons.</p>';
@@ -49,9 +53,10 @@ export function openParent({modal,getState,commit,render,close,refreshExternal,s
   if(t){tab=t;editIndex=null;resetArmed=false;townResults=[];feedResult=null;renderParent();return}if(!a)return;
   try{
    if(a==='exit'){exit();return}
+   if(a==='add-routine'){editIndex=null;renderParent();return}
    if(['edit','up','down','remove'].includes(a)){
     const key=tab==='Routines'?'routines':'events',items=[...(s()[key]??[])];if(!items[i])return;
-    if(a==='edit'){editIndex=i;renderParent();return}
+    if(a==='edit'){editIndex=i;renderParent();modal.querySelector('.coach-form')?.scrollIntoView({block:'start'});return}
     if(a==='remove')items.splice(i,1);
     if(a==='up'&&i>0)[items[i],items[i-1]]=[items[i-1],items[i]];
     if(a==='down'&&i<items.length-1)[items[i],items[i+1]]=[items[i+1],items[i]];
@@ -68,10 +73,11 @@ export function openParent({modal,getState,commit,render,close,refreshExternal,s
    if(a==='apply-feed'){const dates=[...modal.querySelectorAll('[data-feed-date]:checked')].map(n=>n.dataset.feedDate);config({school:{daysOff:[...new Set([...(s().school?.daysOff??[]),...dates])]}});feedResult=null;refresh('Selected dates imported.');return}
   }catch(err){report(err.message);b.disabled=false}
  };
+ modal.onchange=e=>{if(session&&e.target.name==='repeat'){const section=modal.querySelector('[data-custom-days]');if(section)section.hidden=e.target.value!=='custom'}};
  modal.onsubmit=async e=>{
   if(!session||!e.target.dataset.parentForm)return;e.preventDefault();const f=e.target,fd=new FormData(f),action=f.dataset.parentForm,btn=f.querySelector('[type=submit]'),v=k=>String(fd.get(k)??'');btn.disabled=true;
   try{
-   if(action==='routine'){const items=[...s().routines],r={id:editIndex===null?id():items[editIndex].id,label:v('label'),group:v('group'),stat:v('stat'),time:v('time'),schoolOnly:fd.has('schoolOnly')};if(editIndex===null)items.push(r);else items[editIndex]=r;config({routines:items});editIndex=null}
+   if(action==='routine'){const items=[...s().routines],r={id:editIndex===null?id():items[editIndex].id,label:v('label'),group:v('group'),stat:v('stat'),time:v('time'),schoolOnly:v('repeat')==='school'||v('repeat')==='custom'&&fd.has('skip'),...(v('repeat')==='custom'?{days:normalizeDays(fd.getAll('days').map(Number))}:{})};if(editIndex===null)items.push(r);else items[editIndex]=r;config({routines:items});editIndex=null}
    if(action==='event'){const items=[...(s().events??[])],r={id:editIndex===null?id():items[editIndex].id,label:v('label'),time:v('time'),days:fd.getAll('days').map(Number),schoolOnly:fd.has('schoolOnly')};if(editIndex===null)items.push(r);else items[editIndex]=r;config({events:items});editIndex=null}
    if(action==='school'){const earlyDismissals={};for(const line of lines(v('earlyDismissals'))){const [d,t,...rest]=line.split(/\s+/);if(!d||!t||rest.length)throw Error('Early dismissal format: YYYY-MM-DD HH:MM');earlyDismissals[d]=t}config({school:{firstDay:v('firstDay')||null,lastDay:v('lastDay')||null,daysOff:lines(v('daysOff')),earlyDismissals,feedUrl:v('feedUrl')}})}
    if(action==='season'){config({season:{name:v('name'),...(v('endDate')?{endDate:v('endDate')}:{}) ,stageOverride:Number(v('stageOverride'))}})}

@@ -16,3 +16,13 @@ export function eventsOn(s,date){
  if(!validDate(date))return [];
  return (s.events??[]).filter(event=>event.days.includes(weekday(date))&&(!event.schoolOnly||isSchoolDay(s,date))).sort((a,b)=>a.time.localeCompare(b.time)||a.label.localeCompare(b.label));
 }
+
+// Legacy routines have no weekday list; snapshots retain the schedule in force.
+export function normalizeDays(days){
+ if(days===undefined||days===null)return undefined;
+ if(!Array.isArray(days)||!days.length||days.length>7||!days.every(d=>Number.isInteger(d)&&d>=0&&d<=6))throw Error('Choose at least one valid day.');
+ return [...new Set(days)].sort((a,b)=>a-b);
+}
+export function routineApplies(s,r,date){
+ return validDate(date)&&(!r.days||r.days.includes(weekday(date)))&&(!r.schoolOnly||isSchoolDay(s,date));
+}

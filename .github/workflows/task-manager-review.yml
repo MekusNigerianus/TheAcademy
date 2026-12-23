@@ -1,7 +1,5 @@
 name: Task manager design review
 on:
-  push:
-    branches: [review/task-manager]
   workflow_dispatch:
 permissions:
   contents: read

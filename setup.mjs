@@ -1,5 +1,5 @@
 import {STATS} from './engine.mjs';
-import {validDate} from './calendar.mjs';
+import {validDate,normalizeDays} from './calendar.mjs';
 const GROUPS=['Morning','After school','Evening'];
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const has=(x,k)=>Object.hasOwn(x,k);
@@ -17,7 +17,8 @@ function routines(items){
  assert(Array.isArray(items)&&items.length<=100,'Routines must be a list of up to 100 drills.');
  return unique(items.map(item=>{
   assert(record(item)&&safeId(item.id)&&nonempty(item.label)&&GROUPS.includes(item.group)&&STATS.includes(item.stat),'Invalid drill in family setup.');
-  return {id:item.id,label:item.label.trim(),group:item.group,stat:item.stat,schoolOnly:item.schoolOnly===true,...(time(item.time)?{time:item.time}:{})};
+  const days=normalizeDays(item.days);
+  return {id:item.id,label:item.label.trim(),group:item.group,stat:item.stat,schoolOnly:item.schoolOnly===true,...(time(item.time)?{time:item.time}:{}),...(days?{days}:{})};
  }),'id');
 }
 function events(items){
