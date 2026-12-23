@@ -459,7 +459,7 @@ def check_task_manager(browser, width, height):
     page.evaluate("window.scrollTo(0,0)")
     page.screenshot(path=str(OUT/f"task-today-{width}x{height}.png"))
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.locator('[data-tab="Homework"]').click()
+    page.locator('.task-section [data-tab="Homework"]').click()
     for step in page.locator('[data-personal-project]').all(): step.check()
     expect(page.get_by_text("Project finished. Nice planning!")).to_be_visible()
     page.screenshot(path=str(OUT/f"task-homework-{width}x{height}.png"))

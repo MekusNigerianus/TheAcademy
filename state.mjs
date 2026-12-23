@@ -54,7 +54,8 @@ export function advanceDay(s,today){
     for(let d=shiftDate(last,1);d<today;d=shiftDate(d,1)){
       if(!next.days[d]){
         if(next===s)next=structuredClone(s);
-        next.days[d]={done:{},awarded:{},schedule:structuredClone(s.days[last].schedule),drills:structuredClone(s.days[last].schedule.filter(r=>routineApplies(s,r,d)))};
+        const schedule=s.routinesEffectiveFrom&&d>=s.routinesEffectiveFrom?s.routines:s.days[last].schedule;
+        next.days[d]={done:{},awarded:{},schedule:structuredClone(schedule),drills:structuredClone(schedule.filter(r=>routineApplies(s,r,d)))};
       }
     }
   }

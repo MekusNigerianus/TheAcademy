@@ -45,6 +45,7 @@ export function validateBackup(input){
  for(const [date,day] of Object.entries(s.days)){
   if(!validDate(date)||!record(day)||!record(day.done)||!record(day.awarded)||day.drills!==undefined&&(!Array.isArray(day.drills)||!day.drills.every(validDrill))||day.schedule!==undefined&&(!Array.isArray(day.schedule)||!day.schedule.every(validDrill)))throw Error('Invalid day history in backup.');
  }
+ if(s.routinesEffectiveFrom!==undefined&&!validDate(s.routinesEffectiveFrom))throw Error('Invalid effective routine date in backup.');
  validatePersonalTasks(s.personalTasks);
  if(s.parentPin!==undefined&&!validPinRecord(s.parentPin))throw Error('Invalid parent PIN record.');
  return structuredClone(s);

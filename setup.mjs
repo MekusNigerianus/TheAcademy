@@ -1,5 +1,6 @@
 import {STATS} from './engine.mjs';
 import {validDate,normalizeDays} from './calendar.mjs';
+import {shiftDate} from './progression.mjs';
 const GROUPS=['Morning','After school','Evening'];
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const has=(x,k)=>Object.hasOwn(x,k);
@@ -69,7 +70,14 @@ export function parseSetup(input){
 }
 export function applySetup(s,input,today){
  const config=parseSetup(input),next=structuredClone(s);
- if(config.routines)next.routines=config.routines;
+ if(config.routines){
+  next.routines=config.routines;
+  const day=next.days[today];
+  const started=day&&(Object.values(day.done??{}).some(Boolean)||Object.values(day.awarded??{}).some(Boolean));
+  // Record the effective date of the edited schedule separately from frozen
+  // drill snapshots, including when the app stays closed the next few days.
+  next.routinesEffectiveFrom=started?shiftDate(today,1):today;
+ }
  if(config.events)next.events=config.events;
  if(config.school){
   next.school={...next.school,...config.school};

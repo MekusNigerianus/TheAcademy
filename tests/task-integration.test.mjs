@@ -19,14 +19,14 @@ test('setup retains normalized routine repeat days, rejects invalid lists and pr
  assert.deepEqual(applicable(s,wednesday).map(r=>r.id),['daily']);
  assert.deepEqual(applicable(s,thursday).map(r=>r.id),['repeat','daily']);
 });
-test('repeat changes do not rewrite scored snapshots; gaps use prior schedule with weekdays and holidays',()=>{
+test('repeat changes preserve scored snapshots and apply tomorrow even through a gap',()=>{
  let s=applySetup(base(),setup,date);s=toggle(beginDay(s,date),date,'repeat');
  const snapshot=structuredClone(s.days[date]);
  s=applySetup(s,{academySetup:1,routines:[{...routine,days:[3]},setup.routines[1]]},date);
  assert.deepEqual(s.days[date],snapshot);assert.equal(progress(s,date).total,2);assert.equal(s.xp.STA,5);
  s=advanceDay(s,thursday);
  assert.deepEqual(s.days[tuesday].drills.map(r=>r.id),['daily']);
- assert.deepEqual(s.days[wednesday].drills.map(r=>r.id),['daily']);
+ assert.deepEqual(s.days[wednesday].drills.map(r=>r.id),['repeat','daily']);
  assert.deepEqual(s.days[thursday].drills.map(r=>r.id),['daily']);
  assert.deepEqual(s.days[date],snapshot);
 });
